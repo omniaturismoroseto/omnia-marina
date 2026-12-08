@@ -243,7 +243,7 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
                   Il porto non ha ancora posti barca: puoi già impostare la
                   scala e salvarla. Per disporre i posti, creali prima in{" "}
                   <Link href="/impostazioni/pontili" className="link">
-                    Pontili e posti
+                    Darsene e posti
                   </Link>
                   .
                 </Notice>

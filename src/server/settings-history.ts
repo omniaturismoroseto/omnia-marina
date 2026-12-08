@@ -71,12 +71,13 @@ export async function snapshotPier(
     })
     .from(piers)
     .where(and(eq(piers.id, pierId), eq(piers.marinaId, marinaId)));
-  if (!pier) throw new DomainError("Pontile non trovato.");
+  if (!pier) throw new DomainError("Darsena non trovata.");
   // Una dopo l'altra: dentro una transazione il collegamento al database è uno solo.
   const sections = await tx
     .select({
       id: pierSections.id,
       label: pierSections.label,
+      kind: pierSections.kind,
       sortOrder: pierSections.sortOrder,
       planAx: pierSections.planAx,
       planAy: pierSections.planAy,

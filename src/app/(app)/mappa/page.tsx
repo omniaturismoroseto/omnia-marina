@@ -209,8 +209,8 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         <div className="card">
           <EmptyState
             title="Nessun posto barca configurato"
-            description="Per vedere la mappa servono almeno un pontile e i suoi posti barca."
-            action={ctx.role === "admin" ? <ButtonLink href="/impostazioni/pontili" variant="primary">Configura pontili e posti</ButtonLink> : undefined}
+            description="Per vedere la mappa servono almeno una darsena e i suoi posti barca."
+            action={ctx.role === "admin" ? <ButtonLink href="/impostazioni/pontili" variant="primary">Configura darsene e posti</ButtonLink> : undefined}
           />
         </div>
       ) : (

@@ -27,7 +27,7 @@ export default page(async function MessagesPage() {
         }
       />
       {rows.length === 0 ? (
-        <EmptyState title="Nessun messaggio inviato" description="Scrivi a un cliente, a un pontile o a tutti: per esempio lavori, meteo, orari." />
+        <EmptyState title="Nessun messaggio inviato" description="Scrivi a un cliente, a una darsena o a tutti: per esempio lavori, meteo, orari." />
       ) : (
         <Card flush>
           <ul className="divide-y divide-line-soft">

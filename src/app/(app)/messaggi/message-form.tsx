@@ -14,7 +14,7 @@ const KIND_OPTIONS: Option[] = [
 
 const AUDIENCE_LABELS: Record<string, string> = {
   tutti: "Tutti i clienti con contratto attivo",
-  pontile: "Un pontile",
+  pontile: "Una darsena",
   tipo: "Un tipo di contratto",
   in_porto: "Chi è in porto adesso",
   cliente: "Un cliente",
@@ -52,7 +52,7 @@ export function MessageForm({
           options={audiences.map((a) => ({ value: a, label: AUDIENCE_LABELS[a] }))}
           required
         />
-        {audience === "pontile" && <SelectField name="pierId" label="Pontile" options={piers} placeholder="Scegli…" required />}
+        {audience === "pontile" && <SelectField name="pierId" label="Darsena" options={piers} placeholder="Scegli…" required />}
         {audience === "tipo" && <SelectField name="contractType" label="Tipo di contratto" options={TYPE_OPTIONS} placeholder="Scegli…" required />}
         {audience === "cliente" && <SelectField name="ownerId" label="Cliente" options={owners} defaultValue={defaults.ownerId} placeholder="Scegli…" required />}
       </div>
@@ -64,7 +64,7 @@ export function MessageForm({
         hint="Gli urgenti restano in evidenza finché non vengono letti, e vedi chi non li ha ancora aperti."
         required
       />
-      <Field name="title" label="Titolo" defaultValue={defaults.title} maxLength={120} placeholder="Es. Acqua chiusa sul pontile B domani mattina" required />
+      <Field name="title" label="Titolo" defaultValue={defaults.title} maxLength={120} placeholder="Es. Acqua chiusa nella darsena B domani mattina" required />
       <TextareaField name="body" label="Messaggio" defaultValue={defaults.body} rows={6} maxLength={4000} required />
       <FormMessage />
       <Submit>Invia</Submit>

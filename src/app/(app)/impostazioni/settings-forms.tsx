@@ -328,9 +328,9 @@ export function PierForm({ pier, nextOrder, others }: { pier?: PierRef & { sortO
     <Form action={savePier} resetOnSuccess={!pier} className="grid grid-cols-1 gap-3 sm:grid-cols-[6rem_1fr_7rem_auto] sm:items-end">
       {pier && <input type="hidden" name="id" value={pier.id} />}
       <Field name="code" label="Sigla" defaultValue={pier?.code ?? ""} maxLength={4} placeholder="A" required />
-      <Field name="name" label="Nome" defaultValue={pier?.name ?? ""} placeholder="Pontile A" required onChange={(e) => setName(e.target.value)} />
+      <Field name="name" label="Nome" defaultValue={pier?.name ?? ""} placeholder="Darsena Rossa" required onChange={(e) => setName(e.target.value)} />
       <Field name="sortOrder" label="Ordine" defaultValue={pier?.sortOrder ?? nextOrder} inputMode="numeric" />
-      <Submit variant={pier ? "secondary" : "primary"}>{pier ? "Salva" : "Aggiungi pontile"}</Submit>
+      <Submit variant={pier ? "secondary" : "primary"}>{pier ? "Salva" : "Aggiungi darsena"}</Submit>
       <div className="space-y-2 sm:col-span-4">
         <SameNameHint same={same} />
         <FormMessage />
@@ -366,9 +366,9 @@ function SameNameChoice({ editing, onReset }: { editing: boolean; onReset: () =>
     <div className="rounded-md border border-warn/30 bg-warn-soft p-3 text-sm">
       <p className="text-ink">
         {editing
-          ? "Unendoli, i posti di questo pontile passano a quello scelto con i loro codici, misure e contratti, e questo pontile sparisce."
-          : "Un pontile solo è più semplice da gestire: i posti nuovi li aggiungi a quello che c'è già."}{" "}
-        Sulla pianta ogni pontile di prima resta un tratto a sé, che si sposta e si traccia da solo. Tienili separati se ti serve distinguerli negli elenchi.
+          ? "Unendole, banchine, pontili e posti di questa darsena passano a quella scelta con codici, misure e contratti, e questa darsena sparisce."
+          : "Una darsena sola è più semplice da gestire: banchine, pontili e posti nuovi li aggiungi a quella che c'è già."}{" "}
+        Sulla mappa ogni parte resta una banchina o un pontile a sé. Tienile separate se ti serve distinguerle negli elenchi.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {editing ? (
@@ -383,7 +383,7 @@ function SameNameChoice({ editing, onReset }: { editing: boolean; onReset: () =>
           </Submit>
         )}
         <Submit name="sameName" value="separati" variant="secondary" size="sm">
-          {editing ? "Tienili separati" : "Crea comunque un pontile nuovo"}
+          {editing ? "Tienile separate" : "Crea comunque una darsena nuova"}
         </Submit>
       </div>
     </div>
@@ -435,14 +435,14 @@ export function BerthForm({ berth, categories }: { berth: BerthFormValues; categ
         <Field name="draftCm" label="Fondale (m)" defaultValue={berth.draft} inputMode="decimal" />
         <SelectField
           name="side"
-          label="Lato del pontile"
+          label="Lato"
           defaultValue={berth.side}
           options={[
             { value: "sx", label: "Sinistro (sopra nella mappa)" },
             { value: "dx", label: "Destro (sotto nella mappa)" },
           ]}
         />
-        <Field name="position" label="Posizione lungo il pontile" defaultValue={berth.position} inputMode="numeric" hint="0 è il primo posto dalla radice." />
+        <Field name="position" label="Posizione lungo la banchina o il pontile" defaultValue={berth.position} inputMode="numeric" hint="0 è il primo posto dalla radice." />
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <CheckboxField name="hasWater" label="Acqua" defaultChecked={berth.hasWater} />

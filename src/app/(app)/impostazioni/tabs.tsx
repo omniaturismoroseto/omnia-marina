@@ -2,7 +2,7 @@ import Link from "next/link";
 
 const TABS = [
   { key: "porto", href: "/impostazioni", label: "Porto" },
-  { key: "pontili", href: "/impostazioni/pontili", label: "Pontili e posti" },
+  { key: "pontili", href: "/impostazioni/pontili", label: "Darsene e posti" },
   { key: "pianta", href: "/impostazioni/pianta", label: "Mappa del porto" },
   { key: "postiauto", href: "/impostazioni/posti-auto", label: "Posti auto" },
   { key: "categorie", href: "/impostazioni/categorie", label: "Categorie" },

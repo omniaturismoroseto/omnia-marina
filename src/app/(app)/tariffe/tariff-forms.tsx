@@ -7,6 +7,7 @@ import { formatMoney, moneyInput, parseMoney } from "@/lib/format";
 import { CONTRACT_ITEM_LABEL } from "@/lib/labels";
 import { annualTotal, type Quote } from "@/lib/pricing";
 import {
+  clearSectionRates,
   addPriceListExtra,
   addSeasonPeriod,
   deletePriceList,
@@ -107,6 +108,7 @@ const readable = (v: string) => v.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 export function RatesGrid({
   listId,
   pierId,
+  sectionId = "",
   rows,
   editable,
   vatRate,
@@ -114,6 +116,8 @@ export function RatesGrid({
 }: {
   listId: string;
   pierId: string;
+  /** Banchina o pontile con prezzi propri; vuoto = prezzi della darsena (o tariffa base). */
+  sectionId?: string;
   rows: RateGridRow[];
   editable: boolean;
   vatRate: number;
@@ -230,6 +234,7 @@ export function RatesGrid({
     <Form action={saveRates}>
       <input type="hidden" name="listId" value={listId} />
       <input type="hidden" name="pierId" value={pierId} />
+      <input type="hidden" name="sectionId" value={sectionId} />
       {table}
       <div className="flex flex-wrap items-center gap-3 border-t border-line-soft p-4">
         <Submit>Salva tariffe</Submit>
@@ -257,7 +262,7 @@ export function BaseRatePiersForm({ piers }: { piers: { id: string; name: string
   return (
     <Form action={saveBaseRatePiers} className="space-y-2">
       <p className="text-sm text-muted">
-        Applica la tariffa base a questi pontili; gli altri usano i propri prezzi (nella loro scheda), e dove una casella è vuota vale comunque la tariffa
+        Applica la tariffa base a queste darsene; le altre usano i propri prezzi (nella loro scheda), e dove una casella è vuota vale comunque la tariffa
         base.
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
@@ -277,7 +282,7 @@ export function BaseRatePiersForm({ piers }: { piers: { id: string; name: string
           Salva
         </Submit>
         <FormMessage />
-        {chosen.size === 0 && <span className="text-sm text-muted">Tariffa base spenta: ogni pontile usa i suoi prezzi.</span>}
+        {chosen.size === 0 && <span className="text-sm text-muted">Tariffa base spenta: ogni darsena usa i suoi prezzi.</span>}
       </div>
     </Form>
   );
@@ -291,13 +296,22 @@ export function PierBaseRateButton({ pierId, name, baseRate }: { pierId: string;
   );
 }
 
+// Toglie i prezzi propri di una banchina o di un pontile nel listino aperto: torna a valere la darsena.
+export function ClearSectionRatesButton({ listId, sectionId, name }: { listId: string; sectionId: string; name: string }) {
+  return (
+    <ActionButton action={clearSectionRates} fields={{ listId, sectionId }} size="sm" variant="secondary" confirm={`Togliere i prezzi propri di ${name} in questo listino? Varranno quelli della darsena.`}>
+      Usa i prezzi della darsena
+    </ActionButton>
+  );
+}
+
 // Copia nella griglia del pontile i prezzi della tariffa base o di un altro pontile, per il listino aperto.
 export function CopyPierRatesForm({ listId, pierId, sources }: { listId: string; pierId: string; sources: { id: string; name: string }[] }) {
   return (
     <Form
       action={copyPierRates}
       className="flex flex-wrap items-end gap-2"
-      confirm="Sostituire i prezzi di questo pontile, in questo listino, con quelli scelti?"
+      confirm="Sostituire i prezzi di questa darsena, in questo listino, con quelli scelti?"
     >
       <input type="hidden" name="listId" value={listId} />
       <input type="hidden" name="pierId" value={pierId} />
@@ -393,7 +407,7 @@ export function Simulator({
         {piers.length > 0 && (
           <div className="sm:col-span-2">
             <label className="label" htmlFor="sim-pier">
-              Pontile
+              Darsena
             </label>
             <select id="sim-pier" className="input" value={pierId} onChange={(e) => setPierId(e.target.value)}>
               <option value="">Tariffa base</option>

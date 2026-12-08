@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActionButton, Field, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import {
   arrangeBerths,
+  createSectionAction,
   dissolveSectionAction,
   flipBerthNumbering,
   renameModuleAction,
@@ -41,11 +42,17 @@ export function ArrangeForm({ pierId, sectionId, hasPlan }: { pierId: string; se
   );
 }
 
-export function RenameSectionForm({ sectionId, label, onDone }: { sectionId: string; label: string; onDone?: () => void }) {
+export const KIND_OPTIONS = [
+  { value: "banchina", label: "Banchina (lungo la riva, posti su un lato)" },
+  { value: "pontile", label: "Pontile (verso il largo, posti sui due lati)" },
+];
+
+export function RenameSectionForm({ sectionId, label, kind, onDone }: { sectionId: string; label: string; kind: "banchina" | "pontile"; onDone?: () => void }) {
   return (
     <Form action={renameSectionAction} className="flex flex-wrap items-end gap-3" onSuccess={onDone}>
       <input type="hidden" name="sectionId" value={sectionId} />
-      <Field name="label" label="Nome del tratto" defaultValue={label} maxLength={20} required />
+      <Field name="label" label="Nome" defaultValue={label} maxLength={40} required />
+      <SelectField name="kind" label="Tipo" defaultValue={kind} options={KIND_OPTIONS} />
       <Submit variant="secondary">Salva</Submit>
       <FormMessage />
     </Form>
@@ -57,8 +64,8 @@ export function SplitSectionForm({ sectionId, code, name }: { sectionId: string;
     <Form action={splitSectionAction} className="space-y-3">
       <input type="hidden" name="sectionId" value={sectionId} />
       <p className="text-sm text-muted">
-        Il tratto torna un pontile a sé con i suoi posti, la sua linea sulla pianta e gli stessi prezzi del pontile da cui viene (poi li cambi in
-        Tariffe, se serve). Con un nome diverso compare come pontile separato in elenchi e tariffe.
+        Diventa una darsena a sé con i suoi posti, la sua linea sulla pianta e gli stessi prezzi della darsena da cui viene (poi li cambi in
+        Tariffe, se serve).
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[6rem_1fr_auto] sm:items-end">
         <Field name="code" label="Sigla" defaultValue={code} maxLength={4} required />
@@ -141,6 +148,19 @@ export function ModuleNameForm({ pierId, module, berthIds, name, onDone }: { pie
       <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
         Annulla
       </button>
+      <FormMessage />
+    </Form>
+  );
+}
+
+/** Nuova banchina o nuovo pontile, vuoto, nella darsena: poi si aggiungono i posti. */
+export function NewSectionForm({ pierId, onDone }: { pierId: string; onDone?: () => void }) {
+  return (
+    <Form action={createSectionAction} className="flex flex-wrap items-end gap-3" onSuccess={onDone}>
+      <input type="hidden" name="pierId" value={pierId} />
+      <Field name="label" label="Nome" placeholder="Pontile 3" maxLength={40} required />
+      <SelectField name="kind" label="Tipo" defaultValue="pontile" options={KIND_OPTIONS} />
+      <Submit variant="secondary">Crea</Submit>
       <FormMessage />
     </Form>
   );

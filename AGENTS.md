@@ -21,7 +21,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Importi in centesimi, misure in centimetri, date di calendario come stringhe `AAAA-MM-GG` (`src/lib/dates.ts`).
 - Nelle select Drizzle su una sola tabella le colonne interpolate in `sql` escono senza nome di tabella: nelle
   sottoquery correlate scrivere il riferimento esterno per esteso (es. `"owners"."id"`).
-- Tariffe: una riga di `rates` per listino × categoria × pontile (`pier_id` vuoto = tariffa base, vincolo unico NULLS NOT DISTINCT);
+- Darsene, banchine e pontili: nell'interfaccia un `piers` è una **darsena** (specchio d'acqua) e ogni `pier_sections` è una sua
+  **banchina** o un suo **pontile** (`pier_sections.kind`, nome in `label`; senza tipo lo si ricava con `inferKind`). I moduli non si
+  mostrano più: «Dividi in banchine e pontili» (`organizeStructures` in `src/server/piers.ts`) fa di ogni modulo della pianta una
+  struttura; `moveBerthsToSection` sposta posti tra strutture. Nell'editor della mappa si sposta «banchina o pontile», «posti scelti»
+  o «posto singolo». «Stagionale» è solo un tipo di contratto. Il contratto stampato riporta solo il codice del posto.
+- Tariffe: una riga di `rates` per listino × categoria × darsena × struttura (`pier_id` vuoto = tariffa base; `section_id` = prezzi
+  propri di una banchina o di un pontile, le caselle a zero usano quelli della darsena; vincolo unico NULLS NOT DISTINCT, ogni
+  `onConflictDoUpdate` include `rates.sectionId`); `pierRate(rows, pierId, sectionId)` risolve struttura → darsena → base.
+  Nel codice restano i nomi `pier`/`section`;
   ogni pontile ha la sua scheda in Tariffe, ma i pontili con lo stesso nome (`groupPiersByName`/`pierGroupKey`) ne hanno una sola e
   le azioni scrivono i prezzi e la tariffa base su tutti. `piers.base_rate` acceso = il pontile usa la tariffa base (si sceglie per più pontili
   nella scheda «Tariffa base»), spento = i suoi prezzi; `ratePierId` + `pierRate` (`src/lib/pricing.ts`) uniscono pontile e base campo per campo. `rates.waste` e `rates.service`

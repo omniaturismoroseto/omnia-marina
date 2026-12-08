@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { page } from "@/components/page";
 import { Badge, Card, EmptyState, FilterTabs, Notice, PageHeader } from "@/components/ui";
 import { db } from "@/db";
-import { berthCategories, piers, priceListExtras, priceLists, rates, seasonPeriods } from "@/db/schema";
+import { berthCategories, pierSections, piers, priceListExtras, priceLists, rates, seasonPeriods } from "@/db/schema";
 import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDate, todayRome, yearOf } from "@/lib/dates";
 import { formatDimensions, moneyInput } from "@/lib/format";
@@ -13,6 +13,7 @@ import { uuidOrNull, type SearchParams } from "@/lib/params";
 import { OFFICIAL_CATEGORIES, OFFICIAL_LIST } from "@/server/official-price-list";
 import {
   BaseRatePiersForm,
+  ClearSectionRatesButton,
   CopyPierRatesForm,
   DeletePeriodButton,
   ListActions,
@@ -28,9 +29,9 @@ import {
 
 export const metadata: Metadata = { title: "Tariffe" };
 
-// «i pontili A, B e D» oppure «nessun pontile».
+// «le darsene A, B e D» oppure «nessuna darsena».
 function listOrNone(names: string[]): string {
-  if (names.length === 0) return "nessun pontile";
+  if (names.length === 0) return "nessuna darsena";
   if (names.length === 1) return names[0];
   return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
@@ -42,6 +43,7 @@ export default page(async function TariffsPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const selectedId = uuidOrNull(params.listino);
   const selectedPierId = uuidOrNull(params.pontile);
+  const selectedSectionId = uuidOrNull(params.struttura);
 
   const [lists, categories, pierRows] = await Promise.all([
     db.select().from(priceLists).where(eq(priceLists.marinaId, ctx.marinaId)).orderBy(desc(priceLists.validFrom)),
@@ -58,6 +60,15 @@ export default page(async function TariffsPage({ searchParams }: { searchParams:
   const groups = groupPiersByName(pierRows);
   const group = groups.find((g) => selectedPierId !== null && g.ids.includes(selectedPierId)) ?? null;
   const basePierNames = groups.filter((g) => g.baseRate).map((g) => g.name);
+  // Banchine e pontili della darsena aperta: ognuno può avere prezzi propri.
+  const sectionRows = group
+    ? await db
+        .select({ id: pierSections.id, pierId: pierSections.pierId, label: pierSections.label, kind: pierSections.kind })
+        .from(pierSections)
+        .where(and(eq(pierSections.marinaId, ctx.marinaId), inArray(pierSections.pierId, group.ids)))
+        .orderBy(asc(pierSections.sortOrder))
+    : [];
+  const section = sectionRows.find((x) => x.id === selectedSectionId) ?? null;
 
   const [rateRows, periods, extras] = list
     ? await Promise.all([
@@ -81,19 +92,25 @@ export default page(async function TariffsPage({ searchParams }: { searchParams:
   const show = (cents: number | undefined) => (cents ? moneyInput(cents) : "");
   const valuesOf = (r: (typeof rateRows)[number] | undefined) => Object.fromEntries(RATE_FIELDS.map((k) => [k, show(r?.[k])])) as RateGridRow["values"];
   const grid: RateGridRow[] = categories.map((c) => {
-    const base = rateRows.find((row) => row.categoryId === c.id && row.pierId === null);
-    const own = pier ? rateRows.find((row) => row.categoryId === c.id && row.pierId === pier.id) : base;
+    const base = rateRows.find((row) => row.categoryId === c.id && row.pierId === null && !row.sectionId);
+    const own = pier ? rateRows.find((row) => row.categoryId === c.id && row.pierId === pier.id && !row.sectionId) : base;
+    // Per una banchina o un pontile: in grigio quello che vale senza prezzi propri (darsena, poi tariffa base).
+    const sectionOwn = section ? rateRows.find((row) => row.categoryId === c.id && row.sectionId === section.id) : undefined;
+    const darsena = pier && !pier.baseRate ? Object.fromEntries(RATE_FIELDS.map((k) => [k, show(own?.[k] || base?.[k])])) as RateGridRow["values"] : valuesOf(base);
     return {
       categoryId: c.id,
       categoryName: c.name,
       size: `fino a ${formatDimensions(c.maxLengthCm, c.maxBeamCm)}`,
-      values: valuesOf(own),
-      fallback: pier ? valuesOf(base) : undefined,
+      values: section ? valuesOf(sectionOwn) : valuesOf(own),
+      fallback: section ? darsena : pier ? valuesOf(base) : undefined,
     };
   });
+  const sectionHasPrices = (id: string) => rateRows.some((r) => r.sectionId === id && RATE_FIELDS.some((k) => r[k] > 0));
+
   const empty = rateRows.every((r) => RATE_FIELDS.every((k) => r[k] === 0));
   const listHref = (pierId: string | null | undefined) => `/tariffe?listino=${list?.id ?? ""}${pierId ? `&pontile=${pierId}` : ""}`;
-  const pierHasPrices = (pierId: string) => rateRows.some((r) => r.pierId === pierId && RATE_FIELDS.some((k) => r[k] > 0));
+  const sectionHref = (id: string | null) => `${listHref(group?.ids[0])}${id ? `&struttura=${id}` : ""}`;
+  const pierHasPrices = (pierId: string) => rateRows.some((r) => r.pierId === pierId && !r.sectionId && RATE_FIELDS.some((k) => r[k] > 0));
 
   return (
     <>
@@ -148,24 +165,50 @@ export default page(async function TariffsPage({ searchParams }: { searchParams:
                         <BaseRatePiersForm piers={groups.map((g) => ({ id: g.ids[0], name: g.name, baseRate: g.baseRate }))} />
                       ) : (
                         <p className="text-sm text-muted">
-                          La tariffa base vale per {listOrNone(basePierNames)} e per le caselle lasciate vuote nei prezzi degli altri pontili.
+                          La tariffa base vale per {listOrNone(basePierNames)} e per le caselle lasciate vuote nei prezzi delle altre darsene.
                         </p>
                       )
                     ) : (
                       <div className="space-y-3">
+                        {sectionRows.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                            <span className="mr-1 text-muted">Prezzi di:</span>
+                            {[{ id: null as string | null, label: `tutta ${pier.name}` }, ...sectionRows.map((x) => ({ id: x.id as string | null, label: `${x.kind === "pontile" ? "Pontile" : "Banchina"} ${x.label.replace(/^(pontile|banchina)\s+/i, "")}${sectionHasPrices(x.id) ? " · propri" : ""}` }))].map((x) => (
+                              <a
+                                key={x.id ?? "darsena"}
+                                href={sectionHref(x.id)}
+                                aria-current={(section?.id ?? null) === x.id ? "page" : undefined}
+                                className={`rounded-full border px-2.5 py-0.5 no-underline ${(section?.id ?? null) === x.id ? "border-sea bg-sea text-white" : "border-sea/30 bg-card text-sea-dark hover:bg-white"}`}
+                              >
+                                {x.label}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        {section ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            <p className="flex-1 text-sm text-muted">
+                              {sectionHasPrices(section.id)
+                                ? `${section.label} ha prezzi propri in questo listino: dove una casella è vuota vale ${pier.name}, mostrata in grigio.`
+                                : `${section.label} usa i prezzi di ${pier.name} (in grigio). Scrivi qui solo quelli diversi: le caselle lasciate vuote continuano a seguire la darsena.`}
+                            </p>
+                            {admin && sectionHasPrices(section.id) && <ClearSectionRatesButton listId={list.id} sectionId={section.id} name={section.label} />}
+                          </div>
+                        ) : (
+                          <>
                         {pier.count > 1 && (
                           <p className="text-sm text-muted">
-                            Ci sono {pier.count} pontili chiamati «{pier.name}»: hanno un&apos;unica tariffa e i prezzi salvati qui valgono per tutti.
+                            Ci sono {pier.count} darsene chiamate «{pier.name}»: hanno un&apos;unica tariffa e i prezzi salvati qui valgono per tutte.
                           </p>
                         )}
                         {pier.baseRate ? (
                           <Notice>
                             {pier.name} usa la tariffa base: i prezzi qui sotto non si applicano finché non la spegni.
-                            {!pierHasPrices(pier.id) && " Compilali, oppure copiali dalla tariffa base o da un altro pontile."}
+                            {!pierHasPrices(pier.id) && " Compilali, oppure copiali dalla tariffa base o da un'altra darsena."}
                           </Notice>
                         ) : (
                           <p className="text-sm text-muted">
-                            {pier.name} usa i suoi prezzi, in tutti i listini. Dove una casella è vuota vale la tariffa base, mostrata in grigio.
+                            {pier.name} usa i suoi prezzi, in tutti i listini. Dove una casella è vuota vale la tariffa base, mostrata in grigio. Una banchina o un pontile della darsena può avere prezzi propri: sceglilo qui sopra.
                           </p>
                         )}
                         {admin && (
@@ -179,14 +222,17 @@ export default page(async function TariffsPage({ searchParams }: { searchParams:
                             />
                           </div>
                         )}
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
                 <RatesGrid
-                  key={`${list.id}:${pier?.id ?? ""}:${list.vatRate}:${list.vatIncluded}`}
+                  key={`${list.id}:${pier?.id ?? ""}:${section?.id ?? ""}:${list.vatRate}:${list.vatIncluded}`}
                   listId={list.id}
-                  pierId={pier?.id ?? ""}
+                  pierId={section?.pierId ?? pier?.id ?? ""}
+                  sectionId={section?.id ?? ""}
                   rows={grid}
                   editable={admin}
                   vatRate={list.vatRate}

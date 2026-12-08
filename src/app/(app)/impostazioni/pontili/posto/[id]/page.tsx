@@ -32,7 +32,7 @@ export default page(async function BerthPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <PageHeader title={`Posto ${berth.code}`} description={row.pierName} back={{ href: "/impostazioni/pontili", label: "Pontili e posti" }} />
+      <PageHeader title={`Posto ${berth.code}`} description={row.pierName} back={{ href: "/impostazioni/pontili", label: "Darsene e posti" }} />
       <BerthForm
         berth={{ ...berth, length: metersInput(berth.lengthCm), beam: metersInput(berth.beamCm), draft: metersInput(berth.draftCm) }}
         categories={categories.map((c) => ({ id: c.id, label: `${c.name} (${formatDimensions(c.maxLengthCm, c.maxBeamCm)})` }))}

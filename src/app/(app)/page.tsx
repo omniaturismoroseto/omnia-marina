@@ -101,13 +101,13 @@ export default page(async function DashboardPage() {
         <div className="card">
           <EmptyState
             title="Il porto è ancora da configurare"
-            description="Per iniziare servono i pontili con i posti barca e le tariffe. Poi potrai inserire clienti, barche e contratti."
+            description="Per iniziare servono le darsene con i posti barca e le tariffe. Poi potrai inserire clienti, barche e contratti."
             action={
               ctx.role === "admin" ? (
                 <div className="flex flex-wrap justify-center gap-2">
                   <ButtonLink href="/guida#primi-passi">Leggi i primi passi</ButtonLink>
                   <ButtonLink href="/impostazioni/pontili" variant="primary">
-                    Configura pontili e posti
+                    Configura darsene e posti
                   </ButtonLink>
                 </div>
               ) : undefined
@@ -174,7 +174,7 @@ export default page(async function DashboardPage() {
           )}
         </Card>
 
-        <Card title="Occupazione per pontile" actions={<Link href="/mappa" className="link text-sm">Apri la mappa</Link>}>
+        <Card title="Occupazione per darsena" actions={<Link href="/mappa" className="link text-sm">Apri la mappa</Link>}>
           <ul className="space-y-3">
             {board
               .filter((p) => p.berths.length > 0)

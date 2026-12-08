@@ -7,7 +7,7 @@ import { berthCategories, berthModules, berths, boats, contracts, marinas, owner
 import { appendPositions, movedOrder, parseIdList } from "@/lib/pier-merge";
 import { planUnits, unitPositions } from "@/lib/plan-units";
 import { createMarinaWithDefaults } from "@/server/marina-setup";
-import { arrangeUnit, dissolveSection, flipNumbering, mergePiers, regroupIntoModule, renameModule, sectionFromBerths, setModules, splitSection, splitUnitAt } from "@/server/piers";
+import { arrangeUnit, dissolveSection, flipNumbering, inferKind, mergePiers, moveBerthsToSection, organizeStructures, regroupIntoModule, renameModule, sectionFromBerths, setModules, splitSection, splitUnitAt } from "@/server/piers";
 import { byBerthCode } from "@/server/berth-order";
 import { activeContractMessage, activeContractsOnBerths } from "@/server/contracts";
 
@@ -29,8 +29,8 @@ describe("unione dei pontili: regole pure", () => {
       berthsList,
     );
     expect(units.map((u) => [u.id, u.name, u.berths.map((b) => b.id)])).toEqual([
-      ["cn", "Pontile G · tratto CN", ["g1"]],
-      ["cs", "Pontile G · tratto CS", ["g2", "g3"]],
+      ["cn", "Pontile G · CN", ["g1"]],
+      ["cs", "Pontile G · CS", ["g2", "g3"]],
       ["G", "Pontile G", ["g4"]],
       ["B", "Pontile B", ["b1"]],
     ]);
@@ -281,6 +281,46 @@ describe.skipIf(!hasDb)("unione dei pontili (database)", () => {
     expect(still.berthId).toBe(moved.id);
   });
 
+  it("una darsena si divide in banchine e pontili, e i posti si spostano dall'una all'altra", async () => {
+    const [pier] = await db.insert(piers).values({ marinaId, code: "R", name: "Darsena Rossa" }).returning({ id: piers.id });
+    const made = await db
+      .insert(berths)
+      .values(
+        ["R1", "R2", "R3", "R4", "R5"].map((code, i) => ({
+          marinaId,
+          pierId: pier.id,
+          categoryId,
+          code,
+          position: i,
+          lengthCm: 800,
+          beamCm: 300,
+          side: (i % 2 ? "dx" : "sx") as "sx" | "dx",
+          // R1–R4 su un pontile (moduli già riconosciuti), R5 non ancora sulla pianta.
+          planModule: i < 4 ? 1 : null,
+          planX: i < 4 ? 100 + i * 40 : null,
+          planY: i < 4 ? 100 : null,
+        })),
+      )
+      .returning({ id: berths.id, code: berths.code });
+    const count = await db.transaction((tx) => organizeStructures(tx, marinaId, pier.id, 10));
+    expect(count).toBe(2);
+    const sections = await db.select().from(pierSections).where(eq(pierSections.pierId, pier.id)).orderBy(asc(pierSections.sortOrder));
+    expect(sections.map((x) => [x.label, x.kind])).toEqual([
+      ["Pontile 1", "pontile"],
+      ["Posti da disporre", "banchina"],
+    ]);
+    const rows = await db.select({ code: berths.code, sectionId: berths.sectionId }).from(berths).where(eq(berths.pierId, pier.id)).orderBy(asc(berths.code));
+    expect(rows.every((b) => b.sectionId !== null)).toBe(true);
+    // Rifarlo non cambia niente.
+    expect(await db.transaction((tx) => organizeStructures(tx, marinaId, pier.id, 10))).toBe(2);
+    // R5 passa nel pontile: la struttura rimasta vuota sparisce.
+    const r5 = made.find((b) => b.code === "R5")!.id;
+    expect(await db.transaction((tx) => moveBerthsToSection(tx, marinaId, pier.id, [r5], sections[0].id))).toBe(1);
+    expect(await db.select().from(pierSections).where(eq(pierSections.pierId, pier.id))).toHaveLength(1);
+    expect(inferKind(["sx", "sx"], null)).toBe("banchina");
+    expect(inferKind(["sx", "dx"], 0)).toBe("banchina");
+  });
+
   it("i posti scelti diventano un tratto; i tratti rimasti vuoti spariscono", async () => {
     const [pier] = await db.insert(piers).values({ marinaId, code: "L", name: "Molo a L" }).returning({ id: piers.id });
     const made = await db
@@ -298,7 +338,7 @@ describe.skipIf(!hasDb)("unione dei pontili (database)", () => {
     const rows = await db.select({ code: berths.code, sectionId: berths.sectionId }).from(berths).where(eq(berths.pierId, pier.id)).orderBy(asc(berths.code));
     expect(rows.map((b) => b.sectionId === sections[0].id)).toEqual([false, true, true]);
     // Posti di un altro porto non contano.
-    await expect(db.transaction((tx) => sectionFromBerths(tx, otherMarinaId, pier.id, [id("L01")], "x"))).rejects.toThrow(/non trovato/);
+    await expect(db.transaction((tx) => sectionFromBerths(tx, otherMarinaId, pier.id, [id("L01")], "x"))).rejects.toThrow(/non trovat/);
   });
 
   it("un tratto si ridispone, si separa in un pontile a sé o si toglie", async () => {
@@ -340,7 +380,8 @@ describe.skipIf(!hasDb)("unione dei pontili (database)", () => {
       ["Y03", 2, null],
     ]);
     if (list) expect((await db.select().from(rates).where(eq(rates.pierId, split.pierId)))[0]?.annual).toBe(123400);
-    expect(await db.select().from(pierSections).where(eq(pierSections.pierId, x.id))).toHaveLength(0);
+    // L'altra struttura resta una struttura della darsena, anche se è l'unica.
+    expect(await db.select().from(pierSections).where(eq(pierSections.pierId, x.id))).toHaveLength(1);
 
     // Togli tratto (su un altro pontile unito): i posti restano, senza tratto.
     const [z] = await db.insert(piers).values({ marinaId, code: "Z", name: "Molo Z" }).returning({ id: piers.id });
@@ -405,7 +446,7 @@ describe.skipIf(!hasDb)("unione dei pontili (database)", () => {
   it("non unisce pontili di un altro porto", async () => {
     const [mine] = await db.insert(piers).values({ marinaId, code: "P", name: "Pontile" }).returning({ id: piers.id });
     const [theirs] = await db.insert(piers).values({ marinaId: otherMarinaId, code: "P", name: "Pontile" }).returning({ id: piers.id });
-    await expect(db.transaction((tx) => mergePiers(tx, marinaId, mine.id, [theirs.id]))).rejects.toThrow(/non trovato/);
+    await expect(db.transaction((tx) => mergePiers(tx, marinaId, mine.id, [theirs.id]))).rejects.toThrow(/non trovat/);
     expect(await db.select().from(piers).where(eq(piers.id, theirs.id))).toHaveLength(1);
   });
 });

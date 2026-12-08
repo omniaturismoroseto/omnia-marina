@@ -604,7 +604,7 @@ describe.skipIf(!available)("regole del porto (database)", () => {
       db
         .insert(rates)
         .values({ marinaId: a.marinaId, priceListId: list.id, categoryId: cat.id, pierId, annual })
-        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId], set: { annual } });
+        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId, rates.sectionId], set: { annual } });
 
     await save(null, 131000);
     await save(null, 132000);

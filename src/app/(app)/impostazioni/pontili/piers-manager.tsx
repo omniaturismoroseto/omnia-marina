@@ -131,12 +131,12 @@ export function PiersManager({
 
   const units = (pier: ManagerPier): ManagerUnit[] => {
     const own = berths.filter((b) => b.pierId === pier.id);
-    if (pier.sections.length === 0) return [{ sectionId: null, title: "Posti", label: "", berths: own }];
+    if (pier.sections.length === 0) return [{ sectionId: null, kind: null, title: "Posti", label: "", berths: own }];
     const known = new Set(pier.sections.map((s) => s.id));
     const loose = own.filter((b) => !b.sectionId || !known.has(b.sectionId));
     return [
-      ...pier.sections.map((s) => ({ sectionId: s.id, title: `Tratto ${s.label}`, label: s.label, berths: own.filter((b) => b.sectionId === s.id) })),
-      ...(loose.length ? [{ sectionId: null, title: "Posti fuori dai tratti", label: "", berths: loose }] : []),
+      ...pier.sections.map((s) => ({ sectionId: s.id, kind: s.kind, title: s.label, label: s.label, berths: own.filter((b) => b.sectionId === s.id) })),
+      ...(loose.length ? [{ sectionId: null, kind: null, title: "Posti non ancora in una banchina o un pontile", label: "", berths: loose }] : []),
     ];
   };
 
@@ -202,13 +202,13 @@ export function PiersManager({
                 : ""}
         </p>
         <button type="button" className="btn btn-primary ml-auto" onClick={() => setCreating(true)}>
-          <Plus size={16} aria-hidden="true" /> Nuovo pontile
+          <Plus size={16} aria-hidden="true" /> Nuova darsena
         </button>
       </div>
 
       {/* Con la mappa aperta la scheda usa tutta la larghezza dello schermo (data-wide, vedi il layout) e l'elenco si nasconde. */}
       <div data-wide={wide ? "" : undefined} className={`grid grid-cols-1 items-start gap-4 ${wide ? "" : "lg:grid-cols-[17rem_minmax(0,1fr)]"}`}>
-        <aside className={wide ? "hidden" : showDetail ? "max-lg:hidden" : ""} aria-label="Pontili e banchine">
+        <aside className={wide ? "hidden" : showDetail ? "max-lg:hidden" : ""} aria-label="Darsene">
           <div className="card overflow-hidden">
             <div className="border-b border-line-soft bg-paper px-4 py-3">
               <p className="flex flex-wrap justify-between gap-2 text-sm text-muted">
@@ -228,7 +228,7 @@ export function PiersManager({
               </p>
             </div>
             {piers.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-muted">Nessun pontile: comincia da «Nuovo pontile».</p>
+              <p className="px-4 py-4 text-sm text-muted">Nessuna darsena: comincia da «Nuova darsena».</p>
             ) : (
               <ul onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp}>
                 {piers.map((p) => {
@@ -261,7 +261,7 @@ export function PiersManager({
                         <span className="mt-1 flex justify-between gap-2 text-xs text-muted tabular-nums">
                           <span>
                             {c.total} {c.total === 1 ? "posto" : "posti"}
-                            {p.sections.length > 1 ? ` · ${p.sections.length} tratti` : ""}
+                            {p.sections.length > 0 ? ` · ${p.sections.length} ${p.sections.length === 1 ? "struttura" : "banchine e pontili"}` : ""}
                           </span>
                           <span>
                             {c.busy} occ. · {c.free} liberi{c.stopped ? ` · ${c.stopped} n.d.` : ""}
@@ -305,7 +305,7 @@ export function PiersManager({
                   <>
                     <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted">
                       {map.unitId && map.unitId !== current.id && (
-                        <span className="font-medium text-ink">Tratto {current.sections.find((sec) => sec.id === map.unitId)?.label} ·</span>
+                        <span className="font-medium text-ink">{current.sections.find((sec) => sec.id === map.unitId)?.label} ·</span>
                       )}
                       <span>Sposta, ruota e disponi i posti qui; poi «Salva la pianta».</span>
                       {highlightIds.length > 0 && (
@@ -331,13 +331,13 @@ export function PiersManager({
               }
             />
           ) : (
-            <div className="card px-4 py-6 text-sm text-muted">Crea il primo pontile o banchina con «Nuovo pontile».</div>
+            <div className="card px-4 py-6 text-sm text-muted">Crea la prima darsena con «Nuova darsena».</div>
           )}
         </div>
       </div>
 
       {creating && (
-        <Drawer title="Nuovo pontile o banchina" onClose={() => setCreating(false)}>
+        <Drawer title="Nuova darsena" onClose={() => setCreating(false)}>
           <PierForm nextOrder={piers.length} others={piers.map((p) => ({ id: p.id, code: p.code, name: p.name }))} />
         </Drawer>
       )}

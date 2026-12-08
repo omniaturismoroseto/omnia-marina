@@ -297,7 +297,7 @@ export async function createFromProposals(input: ProposalsInput): Promise<Result
   const keys = [...existingPiers.map((p) => p.name), ...items.map((i) => i.name)].map(pierGroupKey);
   const repeated = [...new Set(items.map((i) => i.name.trim()).filter((name) => keys.filter((k) => k === pierGroupKey(name)).length > 1))];
   const note = repeated.length
-    ? ` ${repeated.map((n) => `«${n}»`).join(", ")} ${repeated.length === 1 ? "ha" : "hanno"} lo stesso nome di un altro pontile: in Impostazioni → Pontili e posti puoi unirli.`
+    ? ` ${repeated.map((n) => `«${n}»`).join(", ")} ${repeated.length === 1 ? "ha" : "hanno"} lo stesso nome di un altro pontile: in Impostazioni → Darsene e posti puoi unirli.`
     : "";
   return { ok: true, message: `Creati ${items.length} ${items.length === 1 ? "pontile" : "pontili e banchine"} con ${total} posti, già disposti sulla foto.${note}` };
 }
