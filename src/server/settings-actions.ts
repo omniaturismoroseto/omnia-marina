@@ -24,7 +24,7 @@ import { checkPassword, createAccount, setPassword } from "./credentials";
 import { activeContractMessage, activeContractsOnBerths } from "./contracts";
 import { DomainError, toFormState } from "./errors";
 import { stepHistory, withMarinaHistory, withPierHistory, type HistoryArea } from "./settings-history";
-import { arrangeUnit, dissolveSection, flipNumbering, moveBerthsToSection, organizeStructures, regroupIntoModule, renameModule, setModules, mergePiers, renameSection, sectionFromBerths, splitSection, type MergeResult } from "./piers";
+import { arrangeUnit, dissolveSection, keepBerthsOnPier, flipNumbering, moveBerthsToSection, organizeStructures, regroupIntoModule, renameModule, setModules, mergePiers, renameSection, sectionFromBerths, splitSection, type MergeResult } from "./piers";
 
 const ACCOUNT_SERVICE_DOWN = "Il servizio di accesso non risponde: riprova tra qualche minuto.";
 
@@ -568,7 +568,7 @@ export async function saveBerth(_prev: FormState, formData: FormData): Promise<F
   }
   // Il codice di un posto con un contratto attivo non si cambia (il contratto lo legge dal posto).
   const [current] = await db
-    .select({ code: berths.code })
+    .select({ code: berths.code, lengthCm: berths.lengthCm, beamCm: berths.beamCm })
     .from(berths)
     .where(and(eq(berths.id, id), eq(berths.marinaId, ctx.marinaId)))
     .limit(1);
@@ -578,11 +578,16 @@ export async function saveBerth(_prev: FormState, formData: FormData): Promise<F
     if (active.length > 0) return fail(activeContractMessage(active), { code: "Posto con un contratto attivo" });
   }
   try {
-    const updated = await db
-      .update(berths)
-      .set(data)
-      .where(and(eq(berths.id, id), eq(berths.marinaId, ctx.marinaId)))
-      .returning({ id: berths.id });
+    // Sulla pianta il posto resta attaccato al pontile e cambia misura verso l'acqua.
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(berths)
+        .set(data)
+        .where(and(eq(berths.id, id), eq(berths.marinaId, ctx.marinaId)))
+        .returning({ id: berths.id });
+      await keepBerthsOnPier(tx, ctx.marinaId, [{ id, lengthCm: current.lengthCm, beamCm: current.beamCm }]);
+      return rows;
+    });
     if (updated.length === 0) return fail("Posto non trovato.");
   } catch (err) {
     return { ...toFormState(err), message: "Esiste già un posto con questo codice.", errors: { code: "Codice già usato" } };
@@ -632,7 +637,7 @@ async function pickedBerths(marinaId: string, pierId: string, formData: FormData
   const ids = parseIdList(formData.get("berthIds"));
   if (ids.length === 0) return [];
   return db
-    .select({ id: berths.id, code: berths.code })
+    .select({ id: berths.id, code: berths.code, lengthCm: berths.lengthCm, beamCm: berths.beamCm })
     .from(berths)
     .where(and(eq(berths.marinaId, marinaId), eq(berths.pierId, pierId), inArray(berths.id, ids)));
 }
@@ -686,6 +691,7 @@ export async function updateBerths(_prev: FormState, formData: FormData): Promis
             ),
           ),
         );
+      if (set.lengthCm !== undefined || set.beamCm !== undefined) await keepBerthsOnPier(tx, ctx.marinaId, list);
       await audit(ctx, "modifica", "posti barca", d.pierId, `${list.length} posti (${list.map((b) => b.code).join(", ")})`, tx);
     }),
   );
