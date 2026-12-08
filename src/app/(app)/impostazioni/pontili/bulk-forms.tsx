@@ -3,6 +3,7 @@
 import { CheckboxField, Field, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import { deleteBerths, makeBerthSection, moveToSectionAction, renameBerths, setBerthModuleAction, updateBerths } from "@/server/settings-actions";
 import { Notice } from "@/components/ui";
+import { metersInput } from "@/lib/format";
 import type { ManagerBerth, ManagerCategory } from "./types";
 
 // Moduli della barra «posti scelti»: ognuno lavora sui posti scelti di un pontile (pierId + berthIds).
@@ -27,17 +28,36 @@ export function pickedSummary(berths: ManagerBerth[]): string {
   return `${codes.slice(0, 12).join(", ")}${codes.length > 12 ? "…" : ""}`;
 }
 
+/** Il valore che hanno tutti i posti scelti, o undefined se sono diversi: il campo parte già con quello. */
+function common<T>(berths: ManagerBerth[], pick: (b: ManagerBerth) => T): T | undefined {
+  if (berths.length === 0) return undefined;
+  const first = pick(berths[0]);
+  return berths.every((b) => pick(b) === first) ? first : undefined;
+}
+
 export function BulkEditForm({ pierId, berths, categories }: { pierId: string; berths: ManagerBerth[]; categories: ManagerCategory[] }) {
+  const categoryId = common(berths, (b) => b.categoryId);
+  const status = common(berths, (b) => b.status);
+  const length = common(berths, (b) => b.lengthCm);
+  const beam = common(berths, (b) => b.beamCm);
+  const draft = common(berths, (b) => b.draftCm);
+  const water = common(berths, (b) => b.hasWater);
+  const power = common(berths, (b) => b.hasPower);
+  const yesNo = (v: boolean | undefined) => (v === undefined ? "" : v ? "si" : "no");
   return (
     <Form action={updateBerths} className="space-y-4">
       <Hidden pierId={pierId} berths={berths} />
-      <p className="text-sm text-muted">Cambia solo quello che scegli: i campi lasciati su «{KEEP}» o vuoti restano come sono in ogni posto.</p>
-      <SelectField name="categoryId" label="Categoria" placeholder={KEEP} options={categories.map((c) => ({ value: c.id, label: c.label }))} />
+      <p className="text-sm text-muted">
+        I campi mostrano i valori che i posti scelti hanno in comune; dove sono diversi c&apos;è «{KEEP}» o il campo è vuoto e ogni posto
+        resta com&apos;è.
+      </p>
+      <SelectField name="categoryId" label="Categoria" placeholder={KEEP} defaultValue={categoryId ?? ""} options={categories.map((c) => ({ value: c.id, label: c.label }))} />
       <CheckboxField name="categorySizes" label="Con lunghezza e larghezza della categoria" hint="Al posto delle misure scritte qui sotto." />
       <SelectField
         name="status"
         label="Stato"
         placeholder={KEEP}
+        defaultValue={status ?? ""}
         options={[
           { value: "attivo", label: "In servizio" },
           { value: "manutenzione", label: "In manutenzione" },
@@ -45,12 +65,12 @@ export function BulkEditForm({ pierId, berths, categories }: { pierId: string; b
         ]}
       />
       <div className="grid grid-cols-2 gap-3">
-        <Field name="lengthCm" label="Lunghezza (m)" inputMode="decimal" placeholder={KEEP} />
-        <Field name="beamCm" label="Larghezza (m)" inputMode="decimal" placeholder={KEEP} />
-        <Field name="draftCm" label="Fondale (m)" inputMode="decimal" placeholder={KEEP} />
+        <Field name="lengthCm" label="Lunghezza (m)" inputMode="decimal" placeholder={KEEP} defaultValue={length === undefined ? "" : metersInput(length)} />
+        <Field name="beamCm" label="Larghezza (m)" inputMode="decimal" placeholder={KEEP} defaultValue={beam === undefined ? "" : metersInput(beam)} />
+        <Field name="draftCm" label="Fondale (m)" inputMode="decimal" placeholder={KEEP} defaultValue={draft == null ? "" : metersInput(draft)} />
         <span />
-        <SelectField name="hasWater" label="Acqua" placeholder={KEEP} options={YES_NO} />
-        <SelectField name="hasPower" label="Corrente" placeholder={KEEP} options={YES_NO} />
+        <SelectField name="hasWater" label="Acqua" placeholder={KEEP} defaultValue={yesNo(water)} options={YES_NO} />
+        <SelectField name="hasPower" label="Corrente" placeholder={KEEP} defaultValue={yesNo(power)} options={YES_NO} />
       </div>
       <Submit>{berths.length === 1 ? "Applica al posto" : `Applica a ${berths.length} posti`}</Submit>
       <FormMessage />

@@ -662,8 +662,10 @@ export async function updateBerths(_prev: FormState, formData: FormData): Promis
   } else if (d.categorySizes) {
     return fail("Controlla i campi evidenziati.", { categoryId: "Scegli la categoria da cui prendere le misure." });
   }
-  if (d.lengthCm !== null) set.lengthCm = d.lengthCm;
-  if (d.beamCm !== null) set.beamCm = d.beamCm;
+  // Con «misure della categoria» le misure scritte (precompilate con quelle comuni ai posti) non contano.
+  const sizesFromCategory = Boolean(d.categoryId && d.categorySizes);
+  if (d.lengthCm !== null && !sizesFromCategory) set.lengthCm = d.lengthCm;
+  if (d.beamCm !== null && !sizesFromCategory) set.beamCm = d.beamCm;
   if (d.draftCm !== null) set.draftCm = d.draftCm;
   if (d.status) set.status = d.status;
   if (d.hasWater) set.hasWater = d.hasWater === "si";
