@@ -3,7 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { page } from "@/components/page";
 import { ButtonLink, EmptyState, PageHeader } from "@/components/ui";
 import { db } from "@/db";
-import { boats, marinas, owners } from "@/db/schema";
+import { berths, boats, marinas, owners, piers } from "@/db/schema";
 import { OFFICE, requireMarina } from "@/lib/context";
 import { isValidISODate, todayRome } from "@/lib/dates";
 import { formatDimensions } from "@/lib/format";
@@ -39,7 +39,17 @@ export default page(async function NewContractPage({ searchParams }: { searchPar
   const ownerId = boat?.ownerId ?? uuidOrNull(sp.cliente) ?? "";
   const ownerBoats = boatList.filter((b) => b.ownerId === ownerId);
   const startDate = isValidISODate(one(sp.dal)) ? one(sp.dal) : today;
-  const berthId = uuidOrNull(sp.posto) ?? "";
+  // Posto arrivato dalla mappa: si verifica che sia del porto e se ne mostra subito codice e pontile.
+  const berthParam = uuidOrNull(sp.posto);
+  const [chosenBerth] = berthParam
+    ? await db
+        .select({ id: berths.id, code: berths.code, pierName: piers.name, lengthCm: berths.lengthCm, beamCm: berths.beamCm })
+        .from(berths)
+        .innerJoin(piers, eq(piers.id, berths.pierId))
+        .where(and(eq(berths.id, berthParam), eq(berths.marinaId, ctx.marinaId)))
+        .limit(1)
+    : [];
+  const berthId = chosenBerth?.id ?? "";
 
   // Schema del porto per «Scegli dalla mappa».
   const [map, priceLists] = await Promise.all([loadPlanMap(ctx.marinaId), listsWithExtras(ctx.marinaId)]);
@@ -68,6 +78,7 @@ export default page(async function NewContractPage({ searchParams }: { searchPar
             ownerId: ownerList.some((o) => o.id === ownerId) ? ownerId : "",
             boatId: boat?.id ?? (ownerBoats.length === 1 ? ownerBoats[0].id : ""),
             berthId,
+            berthLabel: chosenBerth ? `${chosenBerth.code} · ${chosenBerth.pierName} · ${formatDimensions(chosenBerth.lengthCm, chosenBerth.beamCm)}` : undefined,
             startDate,
             type: berthId ? "transito" : "annuale",
           }}
