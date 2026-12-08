@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, PointerEvent } from "react";
 import { SavedHistoryButtons } from "@/components/saved-history";
 import { ActionButton, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import { ChevronLeft, Ellipsis, Map as MapIcon, Pencil, Plus, X } from "@/components/icons";
@@ -119,7 +119,92 @@ export function PierDetail({
   };
   const pickMany = (list: ManagerBerth[]) => setPicked([...pickedIds, ...list.map((b) => b.id)]);
 
+  // Scelta trascinando col mouse: premuto su un posto e passando sugli altri, si aggiungono (o si tolgono, se il primo era già scelto).
+  const paint = useRef<{ start: string; add: boolean; base: string[]; touched: Set<string>; moved: boolean } | null>(null);
+  // Dopo un trascinamento o l'apertura del menu, il clic che segue non deve cambiare la scelta.
+  const skipClick = useRef(false);
+  const longPress = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const end = () => {
+      if (paint.current?.moved) skipClick.current = true;
+      paint.current = null;
+      if (longPress.current) window.clearTimeout(longPress.current.timer);
+      longPress.current = null;
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, []);
+
+  function pickFromMenu(run: () => void) {
+    setMenu(null);
+    run();
+  }
+  function openMenu(b: ManagerBerth, x: number, y: number) {
+    // Su un posto non scelto il menu vale per quel posto solo; su un posto scelto, per tutti i posti scelti.
+    if (!picked.has(b.id)) setPicked([b.id]);
+    setLastPick(b.id);
+    setMenu({ x, y });
+  }
+  const gestures: BerthGestures = {
+    onDown(e, b) {
+      skipClick.current = false;
+      if (e.pointerType === "mouse") {
+        if (e.button !== 0 || e.shiftKey) return;
+        paint.current = { start: b.id, add: !picked.has(b.id), base: pickedIds, touched: new Set([b.id]), moved: false };
+        return;
+      }
+      // Dito: tenendo premuto si apre il menu.
+      const x = e.clientX;
+      const y = e.clientY;
+      if (longPress.current) window.clearTimeout(longPress.current.timer);
+      longPress.current = {
+        x,
+        y,
+        timer: window.setTimeout(() => {
+          longPress.current = null;
+          skipClick.current = true;
+          navigator.vibrate?.(15);
+          openMenu(b, x, y);
+        }, 500),
+      };
+    },
+    onMove(e) {
+      const lp = longPress.current;
+      if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) {
+        window.clearTimeout(lp.timer);
+        longPress.current = null;
+      }
+    },
+    onEnter(e, b) {
+      const p = paint.current;
+      if (!p || !(e.buttons & 1) || p.touched.has(b.id)) return;
+      p.touched.add(b.id);
+      p.moved = true;
+      const next = p.add ? [...p.base, ...p.touched] : p.base.filter((id) => !p.touched.has(id));
+      setPicked(next);
+      setLastPick(b.id);
+    },
+    onContext(e, b) {
+      e.preventDefault();
+      if (menu) return;
+      if (longPress.current) window.clearTimeout(longPress.current.timer);
+      longPress.current = null;
+      skipClick.current = true;
+      openMenu(b, e.clientX, e.clientY);
+    },
+  };
+
   function onBerth(e: MouseEvent, b: ManagerBerth) {
+    // Il clic che segue un trascinamento o l'apertura del menu si salta (una volta sola).
+    if (skipClick.current) {
+      skipClick.current = false;
+      return;
+    }
     if (e.shiftKey && lastPick) {
       const i = all.findIndex((x) => x.id === lastPick);
       const j = all.findIndex((x) => x.id === b.id);
@@ -182,7 +267,10 @@ export function PierDetail({
                         {cat.name}
                       </Chip>
                     ))}
-                  {selected.length > 0 && <Chip onClick={clearPicked}>Nessuno</Chip>}
+                  {/* Sempre presente (spento senza scelta): se comparisse al primo posto scelto, la riga andrebbe a capo e i posti si sposterebbero sotto il mouse. */}
+                  <Chip onClick={clearPicked} disabled={selected.length === 0}>
+                    Nessuno
+                  </Chip>
                 </>
               )}
               <span className="flex-1" />
@@ -249,7 +337,7 @@ export function PierDetail({
               const open = unitAction?.key === key ? unitAction.action : null;
               const toggle = (next: UnitAction) => setUnitAction(open === next ? null : { key, action: next });
               const strip = (
-                <BerthStrip berths={u.berths} picked={picked} found={found} onBerth={onBerth} pierId={pier.id} sectionId={u.sectionId} moduleNames={moduleNames} />
+                <BerthStrip berths={u.berths} picked={picked} found={found} onBerth={onBerth} gestures={gestures} pierId={pier.id} sectionId={u.sectionId} moduleNames={moduleNames} />
               );
               if (!multi) return <div key={key}>{strip}</div>;
               return (
@@ -323,7 +411,7 @@ export function PierDetail({
                 <div className="space-y-1.5">
                   <h3 className="text-[15px] font-semibold text-ink">Tocca un posto</h3>
                   <p className="text-sm text-muted">
-                    Qui compaiono i suoi dati, da modificare subito. Tocca altri posti per modificarli tutti insieme; con Maiuscole premuto scegli tutti quelli tra due posti.
+                    Qui compaiono i suoi dati, da modificare subito. Tocca altri posti per modificarli tutti insieme; col mouse puoi anche tenere premuto e passare sui posti, e con Maiuscole premuto scegli tutti quelli tra due posti. Tasto destro (o dito tenuto premuto sul telefono) apre il menu delle azioni.
                   </p>
                 </div>
               ) : (
@@ -453,6 +541,39 @@ export function PierDetail({
         </div>
       )}
 
+      {menu && selected.length > 0 && (
+        <BerthMenu x={menu.x} y={menu.y} title={selected.length === 1 ? `Posto ${selected[0].code}` : `${selected.length} posti scelti`} onClose={() => setMenu(null)}>
+          <MenuItem onClick={() => pickFromMenu(() => editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))}>
+            Modifica
+          </MenuItem>
+          <MenuItem onClick={() => pickFromMenu(() => setBulk("codes"))}>
+            Cambia i codici…
+          </MenuItem>
+          <MenuItem onClick={() => pickFromMenu(() => setBulk("numbers"))}>
+            Inverti la numerazione…
+          </MenuItem>
+          {onShowMap && (
+            <MenuItem onClick={() => pickFromMenu(() => onShowMap?.(null))}>
+            Vedi sulla mappa
+          </MenuItem>
+          )}
+          {multi && (
+            <MenuItem onClick={() => pickFromMenu(() => setBulk("move"))}>
+            Sposta in un&apos;altra banchina o pontile…
+          </MenuItem>
+          )}
+          <MenuItem onClick={() => pickFromMenu(() => setBulk("section"))}>
+            Fanne una banchina o un pontile nuovo…
+          </MenuItem>
+          <MenuItem onClick={() => pickFromMenu(clearPicked)}>
+            Togli la scelta
+          </MenuItem>
+          <MenuItem danger onClick={() => pickFromMenu(() => setBulk("delete"))}>
+            Elimina…
+          </MenuItem>
+        </BerthMenu>
+      )}
+
       {bulk && selected.length > 0 && (
         <Drawer
           title={
@@ -479,6 +600,67 @@ export function PierDetail({
   );
 }
 
+type BerthGestures = {
+  onDown: (e: PointerEvent, b: ManagerBerth) => void;
+  onMove: (e: PointerEvent) => void;
+  onEnter: (e: PointerEvent, b: ManagerBerth) => void;
+  onContext: (e: MouseEvent, b: ManagerBerth) => void;
+};
+
+/** Menu delle azioni sui posti scelti, accanto al punto toccato (tasto destro o dito tenuto premuto). */
+function BerthMenu({ x, y, title, onClose, children }: { x: number; y: number; title: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  const closeRef = useRef(onClose);
+  const armed = useRef(false);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const close = () => closeRef.current();
+    const el = ref.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+    }
+    el?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    const away = (e: Event) => ref.current && !ref.current.contains(e.target as Node) && close();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, { passive: true });
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [x, y]);
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={title}
+      className="fixed z-50 w-64 rounded-lg border border-line bg-card p-1 shadow-2xl"
+      style={pos}
+      onContextMenu={(e) => e.preventDefault()}
+      // Aperto tenendo premuto col dito, il menu compare sotto il dito: il rilascio non deve scegliere una voce.
+      // Una voce vale solo se la si preme dopo l'apertura (o da tastiera, detail 0).
+      onPointerDownCapture={() => (armed.current = true)}
+      onClickCapture={(e) => {
+        if (!armed.current && e.detail !== 0) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+    >
+      <p className="px-3 pt-1.5 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">{title}</p>
+      {children}
+    </div>
+  );
+}
+
 function MenuItem({ children, onClick, danger, disabled }: { children: React.ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }) {
   return (
     <button
@@ -493,9 +675,14 @@ function MenuItem({ children, onClick, danger, disabled }: { children: React.Rea
   );
 }
 
-function Chip({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function Chip({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="rounded-full border border-sea/30 bg-card px-2.5 py-0.5 text-sm text-sea-dark hover:bg-white">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="rounded-full border border-sea/30 bg-card px-2.5 py-0.5 text-sm text-sea-dark hover:bg-white disabled:opacity-40 disabled:hover:bg-card"
+    >
       {children}
     </button>
   );
@@ -568,6 +755,7 @@ function BerthStrip({
   picked,
   found,
   onBerth,
+  gestures,
   pierId,
   sectionId,
   moduleNames,
@@ -576,6 +764,7 @@ function BerthStrip({
   picked: Set<string>;
   found: string | null;
   onBerth: (e: MouseEvent, b: ManagerBerth) => void;
+  gestures: BerthGestures;
   pierId: string;
   sectionId: string | null;
   moduleNames: Record<string, string>;
@@ -640,10 +829,14 @@ function BerthStrip({
                       type="button"
                       data-berth={b.id}
                       onClick={(e) => onBerth(e, b)}
+                      onPointerDown={(e) => gestures.onDown(e, b)}
+                      onPointerMove={gestures.onMove}
+                      onPointerEnter={(e) => gestures.onEnter(e, b)}
+                      onContextMenu={(e) => gestures.onContext(e, b)}
                       aria-pressed={on}
                       title={`${b.code} · ${STATE_LABEL[b.state]}${b.occupant ? ` · ${b.occupant.boatName}` : ""}`}
                       style={{ gridColumn: (column % cols) + 1, gridRow: row }}
-                      className={`relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-md border px-0.5 text-[13px] font-semibold tabular-nums transition hover:-translate-y-px hover:shadow ${STATE_CELL[b.state]} ${
+                      className={`relative flex h-10 min-w-0 touch-manipulation items-center justify-center overflow-hidden rounded-md border px-0.5 text-[13px] select-none [-webkit-touch-callout:none] font-semibold tabular-nums transition hover:-translate-y-px hover:shadow ${STATE_CELL[b.state]} ${
                         on ? "ring-[3px] ring-buoy ring-offset-1" : ""
                       } ${found === b.id ? "animate-pulse ring-2 ring-buoy ring-offset-2" : ""}`}
                     >

@@ -174,9 +174,12 @@ export function PiersManager({
     // La mappa sta sotto la scheda: ci si arriva scorrendo.
     requestAnimationFrame(() => document.getElementById("darsena-mappa")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
+  // Se i posti scelti vengono dalla mappa, cambiarli nella scheda (es. toglierne qualcuno) cambia anche la scelta sulla mappa.
+  const [selectRequest, setSelectRequest] = useState<{ ids: string[]; seq: number }>({ ids: [], seq: 0 });
   function onCardPicked(ids: string[]) {
     setPickedIds(ids);
-    setPickedFromMap(false);
+    if (pickedFromMap && mapOpen) setSelectRequest((r) => ({ ids, seq: r.seq + 1 }));
+    else setPickedFromMap(false);
   }
 
   return (
@@ -335,6 +338,7 @@ export function PiersManager({
                     zoomTo={zoomTo}
                     highlightIds={highlightIds}
                     onSelectionChange={onMapSelection}
+                    selectRequest={selectRequest}
                   />
                 </div>
               )}

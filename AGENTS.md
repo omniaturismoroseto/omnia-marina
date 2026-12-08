@@ -96,7 +96,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Con posti di tratti diversi `regroupIntoModule` li riunisce prima in un tratto nuovo (`sectionFromBerths`, i tratti vuoti spariscono).
   Nomi dei moduli in `berth_modules` (pontile, tratto, numero del modulo; `renameModule` fissa anche `plan_module` dei posti).
   Scheda della darsena (`pier-detail.tsx`) in due linguette (`PierTab`, stato in `PiersManager`): «Posti», «Darsena»; darsene in una fascia in alto.
-  In «Posti» un tocco sceglie il posto (niente modalità selezione; i posti scelti stanno in `PiersManager`): a destra `BerthEditor`
+  In «Posti» un tocco sceglie il posto (niente modalità selezione; i posti scelti stanno in `PiersManager`; col mouse si sceglie anche trascinando sui posti,
+  tasto destro o dito tenuto premuto apre `BerthMenu` con le azioni; il chip «Nessuno» c'è sempre, così la riga non va a capo sotto il mouse): a destra `BerthEditor`
   (un posto) o `BulkEditForm` (più posti), sotto «Altre azioni» (codici, numerazione, mappa, elimina) e «Avanzate» (modulo = Unisci,
   tratto = Dividi); sul telefono la colonna sta sotto e una barra in basso la richiama. Il menu «Tratto» (`UnitMenu`) compare solo nei
   pontili con tratti. «Pontile»: `PierForm`, prezzi, disposizione, unione, eliminazione.
@@ -104,7 +105,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   mai una pagina a sé; dentro l'editor (`loadPlanEditor` in `src/server/plan-editor.ts`, condiviso con Mappa del porto), inquadrato sulla
   darsena o su una struttura (`PlanEditor zoomTo`, `PlanZoom focus`); in giallo (`highlightIds`) i posti scelti nella scheda o la struttura
   aperta. Bordo dei posti nell'editor: 0,08 m. I posti scelti sulla mappa (`PlanEditor onSelectionChange`, mai la scelta iniziale
-  all'apertura) diventano subito i posti scelti della scheda (`pickedFromMap`, senza giallo); la scheda passa alla loro darsena.
+  all'apertura) diventano subito i posti scelti della scheda (`pickedFromMap`, senza giallo); cambiandoli poi nella scheda la mappa li segue (`PlanEditor selectRequest`, modalità «posti scelti»); la scheda passa alla loro darsena.
   Riposizionando posti l'editor usa `placePicked(..., modules)`:
   «keep» (cambio di ormeggio, allinea: i posti all'inglese, distanziati, per vicinanza sembrerebbero staccati), «one» (ridisegna con una
   linea), «recognize»; «Rimetti in un modulo solo» per i pontili già spezzati. Nell'interfaccia l'ormeggio è «di prua» / «all'inglese».
