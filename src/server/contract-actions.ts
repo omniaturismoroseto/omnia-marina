@@ -147,12 +147,13 @@ export async function loadContractOptions(input: {
           eq(rates.priceListId, list.id),
           eq(rates.categoryId, category.id),
           eq(rates.marinaId, ctx.marinaId),
-          pierId ? or(isNull(rates.pierId), eq(rates.pierId, pierId)) : isNull(rates.pierId),
+          chosenRow ? or(isNull(rates.pierId), eq(rates.pierId, chosenRow.pierId)) : isNull(rates.pierId),
         ),
       ),
     db.select().from(seasonPeriods).where(eq(seasonPeriods.priceListId, list.id)),
   ]);
-  const rate = pierRate(rateRows, pierId);
+  // Prezzi della banchina o del pontile del posto, poi della darsena (se non usa la tariffa base), poi tariffa base.
+  const rate = pierRate(rateRows, pierId, chosen?.sectionId ?? null);
   if (!rate) return { berths: options, quote: null, quoteNote: `Il ${list.name} non ha tariffe per la categoria ${category.name}.`, itemPrices, listExtras };
 
   const quote = grossQuote(quoteStay({ type, startDate: input.startDate, endDate: input.endDate, rate, periods }), rate, type, list);

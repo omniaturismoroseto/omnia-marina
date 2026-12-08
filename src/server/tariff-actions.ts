@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { berthCategories, piers, priceListExtras, priceLists, rates, seasonPeriods } from "@/db/schema";
+import { berthCategories, pierSections, piers, priceListExtras, priceLists, rates, seasonPeriods } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { OFFICE, requireMarina } from "@/lib/context";
 import { itemKindFromName } from "@/lib/contract-items";
@@ -40,6 +40,17 @@ async function ownPier(marinaId: string, pierId: string) {
 }
 
 // Il pontile e quelli del porto con lo stesso nome: in Tariffe sono una scheda sola e condividono i prezzi.
+// Banchina o pontile del porto della sessione che sta in una delle darsene date.
+async function ownSection(marinaId: string, sectionId: string, pierIds: string[]) {
+  if (!z.uuid().safeParse(sectionId).success) return null;
+  const [section] = await db
+    .select({ id: pierSections.id, pierId: pierSections.pierId, label: pierSections.label })
+    .from(pierSections)
+    .where(and(eq(pierSections.id, sectionId), eq(pierSections.marinaId, marinaId)))
+    .limit(1);
+  return section && pierIds.includes(section.pierId) ? section : null;
+}
+
 async function ownPierGroup(marinaId: string, pierId: string) {
   const pier = await ownPier(marinaId, pierId);
   if (!pier) return null;
@@ -153,9 +164,17 @@ export async function saveRates(_prev: FormState, formData: FormData): Promise<F
   if (!list) return fail("Listino non trovato.");
   const pierField = String(formData.get("pierId") ?? "");
   const pier = pierField ? await ownPierGroup(ctx.marinaId, pierField) : null;
-  if (pierField && !pier) return fail("Pontile non trovato.");
-  // I prezzi di un pontile valgono anche per quelli con lo stesso nome.
-  const targets: (string | null)[] = pier ? pier.ids : [null];
+  if (pierField && !pier) return fail("Darsena non trovata.");
+  // Prezzi propri di una banchina o di un pontile della darsena.
+  const sectionField = String(formData.get("sectionId") ?? "");
+  const section = sectionField && pier ? await ownSection(ctx.marinaId, sectionField, pier.ids) : null;
+  if (sectionField && !section) return fail("Banchina o pontile non trovato.");
+  // I prezzi di una darsena valgono anche per quelle con lo stesso nome.
+  const targets: { pierId: string | null; sectionId: string | null }[] = section
+    ? [{ pierId: section.pierId, sectionId: section.id }]
+    : pier
+      ? pier.ids.map((id) => ({ pierId: id, sectionId: null }))
+      : [{ pierId: null, sectionId: null }];
   const categories = await db.select({ id: berthCategories.id }).from(berthCategories).where(eq(berthCategories.marinaId, ctx.marinaId));
 
   const errors: Record<string, string> = {};
@@ -168,21 +187,21 @@ export async function saveRates(_prev: FormState, formData: FormData): Promise<F
       if (cents === null || cents < 0) errors[key] = "Importo non valido";
       values[field] = cents ?? 0;
     }
-    return targets.map((pierId) => ({ marinaId: ctx.marinaId, priceListId: list.id, categoryId: cat.id, pierId, ...values }));
+    return targets.map((t) => ({ marinaId: ctx.marinaId, priceListId: list.id, categoryId: cat.id, ...t, ...values }));
   });
   if (Object.keys(errors).length > 0) return fail("Alcuni importi non sono validi: usa il formato 1234,50.", errors);
 
   await db.transaction(async (tx) => {
     // Pontili con lo stesso nome ma impostati diversamente: si allineano a quello che mostra la scheda.
-    if (pier?.mixed) await tx.update(piers).set({ baseRate: pier.baseRate }).where(and(inArray(piers.id, pier.ids), eq(piers.marinaId, ctx.marinaId)));
+    if (pier?.mixed && !section) await tx.update(piers).set({ baseRate: pier.baseRate }).where(and(inArray(piers.id, pier.ids), eq(piers.marinaId, ctx.marinaId)));
     for (const row of rows) {
-      const { marinaId: _m, priceListId: _l, categoryId: _c, pierId: _p, ...values } = row;
+      const { marinaId: _m, priceListId: _l, categoryId: _c, pierId: _p, sectionId: _s, ...values } = row;
       await tx
         .insert(rates)
         .values(row)
-        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId], set: values });
+        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId, rates.sectionId], set: values });
     }
-    await audit(ctx, "modifica", "tariffe", list.id, pier ? `${list.name} · ${pier.name}` : list.name, tx);
+    await audit(ctx, "modifica", "tariffe", list.id, section ? `${list.name} · ${pier!.name} · ${section.label}` : pier ? `${list.name} · ${pier.name}` : list.name, tx);
   });
   revalidatePath("/", "layout");
   return { ok: true, message: "Tariffe salvate." };
@@ -352,7 +371,7 @@ export async function saveBaseRatePiers(_prev: FormState, formData: FormData): P
   await db.transaction(async (tx) => {
     if (on.length > 0) await tx.update(piers).set({ baseRate: true }).where(and(eq(piers.marinaId, ctx.marinaId), inArray(piers.id, on)));
     if (off.length > 0) await tx.update(piers).set({ baseRate: false }).where(and(eq(piers.marinaId, ctx.marinaId), inArray(piers.id, off)));
-    await audit(ctx, "modifica", "tariffe", null, `Tariffa base su ${chosen.size} pontili su ${pierRows.length}`, tx);
+    await audit(ctx, "modifica", "tariffe", null, `Tariffa base su ${chosen.size} darsene su ${pierRows.length}`, tx);
   });
   revalidatePath("/", "layout");
   return { ok: true, message: "Salvato." };
@@ -362,7 +381,7 @@ export async function saveBaseRatePiers(_prev: FormState, formData: FormData): P
 export async function setPierBaseRate(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const pier = await ownPierGroup(ctx.marinaId, String(formData.get("pierId") ?? ""));
-  if (!pier) return fail("Pontile non trovato.");
+  if (!pier) return fail("Darsena non trovata.");
   const baseRate = formData.get("baseRate") === "1";
   await db.update(piers).set({ baseRate }).where(and(inArray(piers.id, pier.ids), eq(piers.marinaId, ctx.marinaId)));
   await audit(ctx, "modifica", "tariffe", null, `${pier.name}: ${baseRate ? "usa la tariffa base" : "usa i suoi prezzi"}`);
@@ -377,18 +396,18 @@ export async function copyPierRates(_prev: FormState, formData: FormData): Promi
   const list = await ownList(ctx.marinaId, String(formData.get("listId") ?? ""));
   if (!list) return fail("Listino non trovato.");
   const target = await ownPierGroup(ctx.marinaId, String(formData.get("pierId") ?? ""));
-  if (!target) return fail("Pontile non trovato.");
+  if (!target) return fail("Darsena non trovata.");
   const fromField = String(formData.get("from") ?? "");
   const source = fromField ? await ownPier(ctx.marinaId, fromField) : null;
   if (fromField && !source) return fail("Scegli da dove copiare i prezzi.");
-  if (source && target.ids.includes(source.id)) return fail("Scegli un altro pontile da cui copiare.");
+  if (source && target.ids.includes(source.id)) return fail("Scegli un'altra darsena da cui copiare.");
 
   const copied = await db.transaction(async (tx) => {
     const sourceRows = await tx
       .select()
       .from(rates)
-      .where(and(eq(rates.priceListId, list.id), eq(rates.marinaId, ctx.marinaId), source ? eq(rates.pierId, source.id) : isNull(rates.pierId)));
-    await tx.delete(rates).where(and(eq(rates.priceListId, list.id), eq(rates.marinaId, ctx.marinaId), inArray(rates.pierId, target.ids)));
+      .where(and(eq(rates.priceListId, list.id), eq(rates.marinaId, ctx.marinaId), isNull(rates.sectionId), source ? eq(rates.pierId, source.id) : isNull(rates.pierId)));
+    await tx.delete(rates).where(and(eq(rates.priceListId, list.id), eq(rates.marinaId, ctx.marinaId), isNull(rates.sectionId), inArray(rates.pierId, target.ids)));
     if (sourceRows.length > 0) {
       await tx.insert(rates).values(target.ids.flatMap((pierId) => sourceRows.map(({ id: _id, pierId: _p, ...r }) => ({ ...r, pierId }))));
     }
@@ -397,4 +416,20 @@ export async function copyPierRates(_prev: FormState, formData: FormData): Promi
   });
   revalidatePath("/", "layout");
   return copied > 0 ? { ok: true, message: "Prezzi copiati." } : { ok: true, message: "Non c'erano prezzi da copiare: la griglia è vuota." };
+}
+
+// Toglie i prezzi propri di una banchina o di un pontile in un listino: tornano a valere quelli della sua darsena.
+export async function clearSectionRates(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const list = await ownList(ctx.marinaId, String(formData.get("listId") ?? ""));
+  if (!list) return fail("Listino non trovato.");
+  const sectionId = String(formData.get("sectionId") ?? "");
+  if (!z.uuid().safeParse(sectionId).success) return fail("Banchina o pontile non trovato.");
+  const deleted = await db
+    .delete(rates)
+    .where(and(eq(rates.priceListId, list.id), eq(rates.marinaId, ctx.marinaId), eq(rates.sectionId, sectionId)))
+    .returning({ id: rates.id });
+  if (deleted.length > 0) await audit(ctx, "modifica", "tariffe", list.id, `${list.name}: tolti i prezzi propri di una banchina o pontile`);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

@@ -4,7 +4,8 @@ import type { Tx } from "@/db";
 import { berthModules, berths, marinas, pierSections, piers, rates } from "@/db/schema";
 import { compareCodes } from "@/lib/berth-codes";
 import { appendPositions } from "@/lib/pier-merge";
-import { berthSlots, layoutPier, mooringAlong } from "@/lib/plan";
+import { berthSizePx, berthSlots, layoutPier, mooringAlong } from "@/lib/plan";
+import { assignModules } from "@/lib/plan-modules";
 import { clipTrace, estimateTrace, fitTrace, renumberPier, type Trace } from "@/lib/plan-extend";
 import { mirrorBerths } from "@/lib/plan-mirror";
 import { traceFromColumns, unitPositions } from "@/lib/plan-units";
@@ -35,7 +36,7 @@ export async function mergePiers(tx: Tx, marinaId: string, targetId: string, sou
     .where(and(eq(piers.marinaId, marinaId), inArray(piers.id, [targetId, ...sources])))
     .for("update");
   const target = rows.find((p) => p.id === targetId);
-  if (!target || rows.length !== sources.length + 1) throw new DomainError("Pontile non trovato.");
+  if (!target || rows.length !== sources.length + 1) throw new DomainError("Darsena non trovata.");
 
   const [berthRows, sectionRows] = await Promise.all([
     tx
@@ -118,9 +119,9 @@ export async function sectionFromBerths(tx: Tx, marinaId: string, pierId: string
     .from(piers)
     .where(and(eq(piers.id, pierId), eq(piers.marinaId, marinaId)))
     .for("update");
-  if (!pier) throw new DomainError("Pontile non trovato.");
+  if (!pier) throw new DomainError("Darsena non trovata.");
   const picked = await tx
-    .select({ id: berths.id, sectionId: berths.sectionId })
+    .select({ id: berths.id, sectionId: berths.sectionId, side: berths.side })
     .from(berths)
     .where(and(eq(berths.marinaId, marinaId), eq(berths.pierId, pierId), inArray(berths.id, berthIds)));
   if (picked.length === 0) throw new DomainError("Scegli almeno un posto.");
@@ -131,7 +132,7 @@ export async function sectionFromBerths(tx: Tx, marinaId: string, pierId: string
     .where(and(eq(pierSections.marinaId, marinaId), eq(pierSections.pierId, pierId)));
   const [section] = await tx
     .insert(pierSections)
-    .values({ marinaId, pierId, label, sortOrder: sections.reduce((max, s) => Math.max(max, s.sortOrder), -1) + 1 })
+    .values({ marinaId, pierId, label, kind: inferKind(picked.map((b) => b.side), null), sortOrder: sections.reduce((max, s) => Math.max(max, s.sortOrder), -1) + 1 })
     .returning({ id: pierSections.id });
   await tx
     .update(berths)
@@ -200,7 +201,7 @@ async function loadPier(tx: Tx, marinaId: string, pierId: string) {
     .from(piers)
     .where(and(eq(piers.id, pierId), eq(piers.marinaId, marinaId)))
     .for("update");
-  if (!pier) throw new DomainError("Pontile non trovato.");
+  if (!pier) throw new DomainError("Darsena non trovata.");
   const [sections, rows] = await Promise.all([
     tx
       .select()
@@ -233,7 +234,7 @@ async function loadSection(tx: Tx, marinaId: string, sectionId: string) {
     .from(pierSections)
     .where(and(eq(pierSections.id, sectionId), eq(pierSections.marinaId, marinaId)))
     .for("update");
-  if (!section) throw new DomainError("Tratto non trovato.");
+  if (!section) throw new DomainError("Banchina o pontile non trovato.");
   return section;
 }
 
@@ -246,7 +247,7 @@ async function loadSection(tx: Tx, marinaId: string, sectionId: string) {
 export async function arrangeUnit(tx: Tx, marinaId: string, pierId: string, sectionId: string | null, layout: BerthLayout): Promise<{ count: number; onPlan: boolean }> {
   const { pier, sections, rows } = await loadPier(tx, marinaId, pierId);
   const section = sectionId ? sections.find((s) => s.id === sectionId) : null;
-  if (sectionId && !section) throw new DomainError("Tratto non trovato.");
+  if (sectionId && !section) throw new DomainError("Banchina o pontile non trovato.");
   const known = new Set(sections.map((s) => s.id));
   const groupOf = (b: { sectionId: string | null }) => (b.sectionId && known.has(b.sectionId) ? b.sectionId : null);
   const unit = rows.filter((b) => groupOf(b) === (sectionId ?? null)).sort((p, q) => compareCodes(p.code, q.code));
@@ -419,9 +420,9 @@ export async function renameModule(tx: Tx, marinaId: string, pierId: string, ber
   if (name) await tx.insert(berthModules).values({ marinaId, pierId: pier.id, sectionId: section?.id ?? null, module, name });
 }
 
-export async function renameSection(tx: Tx, marinaId: string, sectionId: string, label: string): Promise<void> {
+export async function renameSection(tx: Tx, marinaId: string, sectionId: string, label: string, kind?: StructureKind): Promise<void> {
   await loadSection(tx, marinaId, sectionId);
-  await tx.update(pierSections).set({ label }).where(eq(pierSections.id, sectionId));
+  await tx.update(pierSections).set(kind ? { label, kind } : { label }).where(eq(pierSections.id, sectionId));
 }
 
 /** Toglie il tratto: i suoi posti tornano a seguire la linea del pontile (che, se manca, prende quella del tratto). */
@@ -436,12 +437,12 @@ export async function dissolveSection(tx: Tx, marinaId: string, sectionId: strin
 
 /**
  * Separa un tratto in un pontile a sé (annulla l'unione per quel tratto): nuovo pontile subito dopo, con i posti del tratto,
- * la sua linea, la scelta della tariffa base e i prezzi propri del pontile da cui viene. Se al pontile di partenza resta un solo
- * tratto e nessun altro posto, il tratto si toglie.
+ * la sua linea, la scelta della tariffa base e i prezzi propri del pontile da cui viene. Le strutture rimaste restano nella darsena
+ * di partenza.
  */
 export async function splitSection(tx: Tx, marinaId: string, sectionId: string, data: { code: string; name: string }): Promise<{ pierId: string; moved: number }> {
   const section = await loadSection(tx, marinaId, sectionId);
-  const { pier, sections, rows } = await loadPier(tx, marinaId, section.pierId);
+  const { pier, rows } = await loadPier(tx, marinaId, section.pierId);
 
   await tx
     .update(piers)
@@ -452,7 +453,7 @@ export async function splitSection(tx: Tx, marinaId: string, sectionId: string, 
     .values({ marinaId, code: data.code, name: data.name, sortOrder: pier.sortOrder + 1, baseRate: pier.baseRate, ...lineColumns(traceFromColumns(section)) })
     .returning({ id: piers.id });
 
-  const own = await tx.select().from(rates).where(and(eq(rates.marinaId, marinaId), eq(rates.pierId, pier.id)));
+  const own = await tx.select().from(rates).where(and(eq(rates.marinaId, marinaId), eq(rates.pierId, pier.id), isNull(rates.sectionId)));
   if (own.length > 0) await tx.insert(rates).values(own.map(({ id: _id, ...r }) => ({ ...r, pierId: created.id })));
 
   const moving = rows.filter((b) => b.sectionId === sectionId);
@@ -462,9 +463,7 @@ export async function splitSection(tx: Tx, marinaId: string, sectionId: string, 
   }
   await tx.delete(pierSections).where(eq(pierSections.id, sectionId));
 
-  const left = sections.filter((s) => s.id !== sectionId);
-  const loose = rows.filter((b) => b.sectionId !== sectionId && (!b.sectionId || !left.some((s) => s.id === b.sectionId)));
-  if (left.length === 1 && loose.length === 0) await dissolveSection(tx, marinaId, left[0].id);
+  // Le banchine e i pontili rimasti restano strutture della darsena, anche se ne resta una sola.
   return { pierId: created.id, moved: moving.length };
 }
 
@@ -482,7 +481,7 @@ export async function splitUnitAt(
   labels: { first: string; second: string },
 ): Promise<{ first: number; second: number }> {
   const { sections, rows } = await loadPier(tx, marinaId, pierId);
-  if (sectionId && !sections.some((s) => s.id === sectionId)) throw new DomainError("Tratto non trovato.");
+  if (sectionId && !sections.some((s) => s.id === sectionId)) throw new DomainError("Banchina o pontile non trovato.");
   const known = new Set(sections.map((s) => s.id));
   const unit = rows
     .filter((b) => (sectionId ? b.sectionId === sectionId : !b.sectionId || !known.has(b.sectionId)))
@@ -498,4 +497,110 @@ export async function splitUnitAt(
   }
   await sectionFromBerths(tx, marinaId, pierId, second, labels.second);
   return { first: first.length, second: second.length };
+}
+
+// ───────────────────────── Banchine e pontili di una darsena ─────────────────────────
+
+export type StructureKind = "banchina" | "pontile";
+
+/** Banchina se i posti stanno su un lato solo o la passerella è larga 0 (lungo la riva), altrimenti pontile. */
+export function inferKind(sides: ("sx" | "dx")[], widthM: number | null): StructureKind {
+  if (widthM === 0) return "banchina";
+  return new Set(sides).size > 1 ? "pontile" : "banchina";
+}
+
+/**
+ * Divide una darsena (un record di `piers`) in banchine e pontili: ogni modulo riconosciuto sulla pianta, in ogni tratto,
+ * diventa una struttura a sé (`pier_sections`, con tipo e nome); i posti non ancora sulla pianta di una struttura con più
+ * moduli ne fanno una propria. Una struttura che è già un modulo solo resta com'è (prende solo il tipo, se manca).
+ * Codici, misure, contratti e posizioni dei posti non cambiano. Restituisce quante strutture ha la darsena alla fine.
+ */
+export async function organizeStructures(tx: Tx, marinaId: string, pierId: string, meterPx: number | null): Promise<number> {
+  const { pier, sections, rows } = await loadPier(tx, marinaId, pierId);
+  const names = await tx
+    .select({ sectionId: berthModules.sectionId, module: berthModules.module, name: berthModules.name })
+    .from(berthModules)
+    .where(and(eq(berthModules.marinaId, marinaId), eq(berthModules.pierId, pierId)));
+  const nameOf = (sectionId: string | null, module: number) => names.find((n) => n.sectionId === sectionId && n.module === module)?.name;
+
+  const known = new Set(sections.map((s) => s.id));
+  const unitOf = (b: (typeof rows)[number]) => (b.sectionId && known.has(b.sectionId) ? b.sectionId : null);
+  const modules = meterPx
+    ? assignModules(
+        rows.flatMap((b) =>
+          b.x !== null && b.y !== null ? [{ id: b.id, unit: unitOf(b) ?? pierId, x: b.x, y: b.y, angle: b.angle ?? 0, ...berthSizePx(b, meterPx), module: b.module }] : [],
+        ),
+        meterPx,
+      )
+    : new Map<string, number>();
+
+  // Posti per struttura di oggi (tratto o darsena), poi per modulo (null = non ancora sulla pianta).
+  const units = new Map<string | null, Map<number | null, typeof rows>>();
+  for (const b of rows) {
+    const unit = unitOf(b);
+    const groups = units.get(unit) ?? new Map<number | null, typeof rows>();
+    const m = modules.get(b.id) ?? null;
+    groups.set(m, [...(groups.get(m) ?? []), b]);
+    units.set(unit, groups);
+  }
+
+  const counters: Record<StructureKind, number> = { banchina: 0, pontile: 0 };
+  const label = (kind: StructureKind) => `${kind === "banchina" ? "Banchina" : "Pontile"} ${++counters[kind]}`;
+  const pending: { berthIds: string[]; name: string; kind: StructureKind }[] = [];
+  for (const [unit, groups] of units) {
+    const section = unit ? sections.find((s) => s.id === unit) : undefined;
+    const lists = [...groups.entries()].sort((a, b) => compareCodes(a[1][0].code, b[1][0].code));
+    if (section && lists.length === 1) {
+      if (!section.kind) await tx.update(pierSections).set({ kind: inferKind(rows.filter((b) => b.sectionId === section.id).map((b) => b.side), section.planWidthM) }).where(eq(pierSections.id, section.id));
+      continue;
+    }
+    for (const [module, list] of lists) {
+      const kind = inferKind(
+        list.map((b) => b.side),
+        lists.length === 1 ? (section?.planWidthM ?? pier.planWidthM) : null,
+      );
+      const name = (module !== null && nameOf(unit, module)) || (module === null && lists.length > 1 ? `${section?.label ?? "Posti"} da disporre` : lists.length === 1 && section ? section.label : label(kind));
+      pending.push({ berthIds: list.map((b) => b.id), name: name.slice(0, 40), kind });
+    }
+  }
+  for (const p of pending) {
+    await sectionFromBerths(tx, marinaId, pierId, p.berthIds, p.name);
+    const [created] = await tx
+      .select({ id: pierSections.id })
+      .from(pierSections)
+      .innerJoin(berths, eq(berths.sectionId, pierSections.id))
+      .where(eq(berths.id, p.berthIds[0]))
+      .limit(1);
+    if (created) await tx.update(pierSections).set({ kind: p.kind }).where(eq(pierSections.id, created.id));
+  }
+  // I nomi dei moduli sono passati alle strutture.
+  if (pending.length > 0) await tx.delete(berthModules).where(and(eq(berthModules.marinaId, marinaId), eq(berthModules.pierId, pierId)));
+  const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(pierSections).where(eq(pierSections.pierId, pierId));
+  return n;
+}
+
+/** Sposta i posti scelti in una banchina o un pontile della stessa darsena; le strutture rimaste vuote si eliminano. */
+export async function moveBerthsToSection(tx: Tx, marinaId: string, pierId: string, berthIds: string[], sectionId: string): Promise<number> {
+  const { sections, rows } = await loadPier(tx, marinaId, pierId);
+  if (!sections.some((s) => s.id === sectionId)) throw new DomainError("Banchina o pontile non trovato.");
+  const picked = rows.filter((b) => berthIds.includes(b.id) && b.sectionId !== sectionId);
+  if (picked.length === 0) return 0;
+  await tx
+    .update(berths)
+    .set({ sectionId, planModule: null })
+    .where(
+      and(
+        eq(berths.marinaId, marinaId),
+        inArray(
+          berths.id,
+          picked.map((b) => b.id),
+        ),
+      ),
+    );
+  const left = [...new Set(picked.map((b) => b.sectionId).filter((id): id is string => id !== null))];
+  for (const id of left) {
+    const [still] = await tx.select({ id: berths.id }).from(berths).where(eq(berths.sectionId, id)).limit(1);
+    if (!still) await tx.delete(pierSections).where(and(eq(pierSections.id, id), eq(pierSections.marinaId, marinaId)));
+  }
+  return picked.length;
 }

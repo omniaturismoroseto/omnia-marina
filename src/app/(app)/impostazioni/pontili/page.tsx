@@ -22,7 +22,7 @@ import { loadPlanEditor } from "@/server/plan-editor";
 import { historyState } from "@/server/settings-history";
 import { moduleKey } from "./types";
 
-export const metadata: Metadata = { title: "Pontili e posti barca" };
+export const metadata: Metadata = { title: "Darsene e posti barca" };
 
 export default page(async function PiersPage({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await requireMarina(["admin"]);
@@ -71,7 +71,16 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
     name: p.name,
     sortOrder: p.sortOrder,
     baseRate: p.baseRate,
-    sections: sectionRows.filter((sec) => sec.pierId === p.id).map((sec) => ({ id: sec.id, label: sec.label })),
+    sections: sectionRows
+      .filter((sec) => sec.pierId === p.id)
+      .map((sec) => ({
+        id: sec.id,
+        label: sec.label,
+        // Senza tipo salvato: banchina se è lungo la riva (larghezza 0) o ha posti su un lato solo, altrimenti pontile.
+        kind:
+          sec.kind ??
+          (sec.planWidthM !== 0 && new Set(berthRows.filter((b) => b.sectionId === sec.id).map((b) => b.side)).size > 1 ? ("pontile" as const) : ("banchina" as const)),
+      })),
     contracts: contractsByPier.get(p.id) ?? 0,
     history: { undo: history[p.id]?.undo ?? null, redo: history[p.id]?.redo ?? null },
   }));
@@ -97,7 +106,8 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
       sectionId: b.sectionId,
       side: b.side,
       position: b.position,
-      module: modules.get(b.id) ?? null,
+      // Dentro una banchina o un pontile i posti si mostrano tutti insieme; i moduli contano solo nelle darsene da dividere.
+      module: b.sectionId ? null : (modules.get(b.id) ?? null),
       categoryId: b.categoryId,
       lengthCm: b.lengthCm,
       beamCm: b.beamCm,
@@ -139,7 +149,7 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
   // Primi passi: si mostrano finché ne manca qualcuno.
   const steps = [
     { label: "Categorie", done: categories.length > 0, href: "/impostazioni/categorie" },
-    { label: "Pontili", done: pierRows.length > 0, href: "/impostazioni/pontili" },
+    { label: "Darsene", done: pierRows.length > 0, href: "/impostazioni/pontili" },
     { label: "Posti", done: berthRows.length > 0, href: "/impostazioni/pontili" },
     { label: "Tariffe", done: (rateCount?.n ?? 0) > 0, href: "/tariffe" },
     { label: "Mappa del porto", done: Boolean(marina?.width) && berthRows.some((b) => b.planX !== null), href: "/impostazioni/pianta" },
@@ -148,13 +158,13 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
 
   return (
     <>
-      <PageHeader help="impostazioni" title="Impostazioni" description="Pontili, banchine e posti barca: è la struttura che compare sulla mappa." />
+      <PageHeader help="impostazioni" title="Impostazioni" description="Darsene, con le loro banchine e i loro pontili, e posti barca: è la struttura che compare sulla mappa." />
       <SettingsTabs current="pontili" />
 
       {welcome && (
         <div className="mb-5">
           <Notice tone="ok">
-            Il porto è stato creato. Per cominciare: aggiungi un pontile, crea i suoi posti barca, poi compila le{" "}
+            Il porto è stato creato. Per cominciare: aggiungi una darsena con le sue banchine e i suoi pontili, crea i posti barca, poi compila le{" "}
             <Link href="/tariffe" className="link">
               tariffe
             </Link>

@@ -3,9 +3,11 @@ import type { BerthState } from "@/server/board";
 
 // Dati che la pagina Pontili e posti passa all'interfaccia (tutti già filtrati per il porto della sessione).
 
+/** Banchina o pontile di una darsena (`pier_sections`). */
 export interface ManagerSection {
   id: string;
   label: string;
+  kind: "banchina" | "pontile";
 }
 
 export interface ManagerPier {
@@ -63,10 +65,11 @@ export interface ManagerCategory {
   label: string;
 }
 
-/** Una struttura della scheda: un tratto, i posti fuori dai tratti o, nei pontili semplici, tutti i posti. */
+/** Una struttura della scheda: una banchina, un pontile o i posti della darsena non ancora divisi in strutture. */
 export interface ManagerUnit {
-  /** Id del tratto; null = il pontile. */
+  /** Id della banchina o del pontile; null = posti della darsena fuori dalle strutture. */
   sectionId: string | null;
+  kind: "banchina" | "pontile" | null;
   title: string;
   label: string;
   berths: ManagerBerth[];

@@ -33,7 +33,7 @@ export interface EditorBerth {
   code: string;
   /** Struttura dell'editor: il pontile o, nei pontili uniti, il tratto (vedi planUnits). */
   pierId: string;
-  /** Il pontile vero (per «Fai un tratto con questi posti»). */
+  /** Il pontile vero (per «Fanne una banchina o un pontile»). */
   realPierId?: string;
   side: "sx" | "dx";
   position: number;
@@ -164,7 +164,7 @@ export function PlanEditor({
   });
   // Ultima linea usata per ridisegnare i posti scelti: serve a «Inverti il lato».
   const [pickedLine, setPickedLine] = useState<{ a: Point; b: Point; flip: boolean; mooring: Mooring } | null>(null);
-  const [moveMode, setMoveMode] = useState<"pontile" | "modulo" | "scelti" | "posto">(
+  const [moveMode, setMoveMode] = useState<"pontile" | "scelti" | "posto">(
     "pontile",
   );
   const lastAngle = useRef(0);
@@ -262,7 +262,6 @@ export function PlanEditor({
   const group = selected && selected.x !== null ? groupOf(selected) : [];
   const pickedBerths = berths.filter((b) => picked.has(b.id));
   const pickedPiers = new Set(pickedBerths.map((b) => b.realPierId ?? b.pierId));
-  const pickedUnits = new Set(pickedBerths.map((b) => b.pierId));
   const groupIds = new Set(group.map((b) => b.id));
   // Chi usa l'editor (Pontili e posti) mostra gli stessi posti scelti anche fuori dalla mappa.
   const selectionKey = [...new Set([...groupIds, ...(selectedId ? [selectedId] : []), ...(moveMode === "scelti" ? picked : [])])].sort().join(",");
@@ -541,7 +540,7 @@ export function PlanEditor({
       setNotice({
         ok: false,
         message:
-          "Questo pontile non ha posti da disporre: creali prima in «Pontili e posti».",
+          "Questo pontile non ha posti da disporre: creali prima in «Darsene e posti».",
       });
       return;
     }
@@ -909,10 +908,8 @@ export function PlanEditor({
         : tool === "place"
           ? `Clicca sulla foto il punto in cui si trova il posto ${selected?.code ?? ""}.`
           : moveMode === "pontile"
-            ? "Trascina un posto per spostare tutto il suo pontile o tratto; trascina la foto per muoverti, rotellina o due dita per ingrandire."
-            : moveMode === "modulo"
-              ? "Trascina un posto per spostare il suo modulo (la parte staccata del pontile). I moduli restano separati anche se li avvicini; per cambiarli usa «posti scelti» → «Fai un modulo con questi posti»."
-              : moveMode === "scelti"
+            ? "Trascina un posto per spostare tutta la sua banchina o il suo pontile; trascina la foto per muoverti, rotellina o due dita per ingrandire."
+            : moveMode === "scelti"
                 ? "Tocca i posti da spostare insieme (toccane uno già scelto per toglierlo), poi trascinane uno: si muovono solo quelli scelti, anche se sono vicini ad altri."
               : "Trascina un posto per spostare solo quello; trascina la foto per muoverti, rotellina o due dita per ingrandire.";
 
@@ -936,7 +933,7 @@ export function PlanEditor({
             aria-label="Cosa spostare"
           >
             <span className="px-1.5 text-muted">Sposta:</span>
-            {(["pontile", "modulo", "scelti", "posto"] as const).map((m) => (
+            {(["pontile", "scelti", "posto"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -947,13 +944,7 @@ export function PlanEditor({
                 }}
                 className={`rounded px-2 py-1 font-medium ${moveMode === m ? "bg-ink text-white" : "text-ink hover:bg-line-soft"}`}
               >
-                {m === "pontile"
-                  ? "pontile o tratto"
-                  : m === "modulo"
-                    ? "modulo"
-                    : m === "scelti"
-                      ? "posti scelti"
-                      : "posto singolo"}
+                {m === "pontile" ? "banchina o pontile" : m === "scelti" ? "posti scelti" : "posto singolo"}
               </button>
             ))}
           </span>
@@ -1261,13 +1252,13 @@ export function PlanEditor({
             Disponi un pontile
           </h3>
           <p className="mt-1 text-sm text-muted">
-            Scegli il pontile, poi tracciane l&apos;asse sulla foto con due
+            Scegli la banchina o il pontile, poi tracciane l&apos;asse sulla foto con due
             clic: dalla radice alla testata.
           </p>
           <div className="mt-3 space-y-3">
             <div>
               <label htmlFor="plan-pier" className="label">
-                Pontile o tratto (posti già disposti)
+                Banchina o pontile (posti già disposti)
               </label>
               <select
                 id="plan-pier"
@@ -1350,8 +1341,7 @@ export function PlanEditor({
             </h3>
             {pickedBerths.length === 0 ? (
               <p className="text-sm text-muted">
-                Tocca sulla foto i posti da spostare insieme. Servono quando due parti sono così vicine che «modulo» le
-                prende insieme.
+                Tocca sulla foto i posti da spostare insieme.
               </p>
             ) : (
               <p className="text-sm text-muted">
@@ -1363,18 +1353,6 @@ export function PlanEditor({
               </p>
             )}
             <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={!selected || selected.x === null}
-                onClick={() => {
-                  if (!selected || selected.x === null) return;
-                  const unit = berths.filter((x) => x.pierId === selected.pierId && x.x !== null && x.y !== null);
-                  setPicked((prev) => new Set([...prev, ...moduleOf(selected, unit).map((x) => x.id)]));
-                }}
-              >
-                + il suo modulo
-              </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -1390,7 +1368,7 @@ export function PlanEditor({
                   )
                 }
               >
-                + tutto il pontile o tratto
+                + tutta la banchina o il pontile
               </button>
               <button type="button" className="btn btn-ghost btn-sm" disabled={pickedBerths.length === 0} onClick={() => setPicked(new Set())}>
                 Nessuno
@@ -1442,40 +1420,15 @@ export function PlanEditor({
             )}
             {pickedBerths.length > 0 && (
               <div className="border-t border-line-soft pt-3">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={pickedUnits.size !== 1}
-                  onClick={() => {
-                    const unit = pickedBerths[0].pierId;
-                    const made = nextModule(berths, unit);
-                    setBerths((list) => list.map((b) => (picked.has(b.id) ? { ...b, module: made } : b)));
-                    setMoveMode("modulo");
-                    setPicked(new Set());
-                    setDirty(true);
-                    setNotice({ ok: true, message: `Modulo di ${pickedBerths.length} posti: ora con «modulo» si spostano insieme. Ricordati di salvare la pianta.` });
-                  }}
-                >
-                  Fai un modulo con questi posti
-                </button>
-                <p className="hint mt-1">
-                  {pickedUnits.size !== 1
-                    ? "Un modulo si fa con posti dello stesso pontile o tratto."
-                    : "Con «modulo» si sposteranno sempre insieme, separati dagli altri anche se li avvicini."}
-                </p>
-              </div>
-            )}
-            {pickedBerths.length > 0 && (
-              <div className="border-t border-line-soft pt-3">
                 <p className="label">Separali per sempre</p>
                 {pickedPiers.size > 1 ? (
                   <p className="text-sm text-muted">
-                    I posti scelti sono su pontili diversi: un tratto si fa con posti di un solo pontile.
+                    I posti scelti sono in darsene diverse: una banchina o un pontile si fa con posti di una sola darsena.
                   </p>
                 ) : dirty ? (
                   <p className="text-sm text-muted">
-                    Salva prima la pianta, poi crea il tratto: da quel momento quei posti si spostano da soli anche con «pontile o
-                    tratto».
+                    Salva prima la pianta, poi crea la banchina o il pontile: da quel momento quei posti si spostano insieme con
+                    «banchina o pontile».
                   </p>
                 ) : (
                   <Form action={makeBerthSection} className="space-y-2">
@@ -1483,19 +1436,19 @@ export function PlanEditor({
                     <input type="hidden" name="berthIds" value={pickedBerths.map((b) => b.id).join(",")} />
                     <Field
                       name="label"
-                      label="Nome del tratto"
+                      label="Nome (es. Pontile 3)"
                       value={sectionLabel || commonLetters(pickedBerths)}
                       onChange={(e) => setSectionLabel(e.target.value)}
-                      maxLength={20}
+                      maxLength={40}
                       required
                     />
                     <Submit variant="secondary" size="sm">
-                      Fai un tratto con questi posti
+                      Fanne una banchina o un pontile
                     </Submit>
                     <FormMessage />
                     <p className="hint">
-                      Da quel momento si spostano, ruotano e tracciano da soli, anche con «pontile o tratto»; nella scheda del
-                      pontile compaiono come tratto a sé.
+                      Da quel momento si spostano, ruotano e tracciano insieme con «banchina o pontile»; nella scheda della
+                      darsena compaiono come banchina o pontile a sé (il tipo si cambia da lì).
                     </p>
                   </Form>
                 )}
@@ -1510,7 +1463,7 @@ export function PlanEditor({
               {moveMode !== "posto" && group.length > 1
                 ? moveMode === "scelti"
                   ? "Ruota e allunga i posti scelti"
-                  : `${moveMode === "modulo" ? "Modulo di " : ""}${selectedPier?.name ?? "Pontile"} (${group.length} posti)`
+                  : `${selectedPier?.name ?? "Darsena"} (${group.length} posti)`
                 : `Posto ${selected.code}`}
             </h3>
             {selected.x === null ? (
@@ -1522,11 +1475,7 @@ export function PlanEditor({
                 <div>
                   {moveMode !== "posto" && group.length > 1 ? (
                     <p className="label">
-                      {moveMode === "modulo"
-                        ? "Ruota il modulo"
-                        : moveMode === "scelti"
-                          ? "Ruota i posti scelti"
-                          : "Ruota tutto il pontile"}
+                      {moveMode === "scelti" ? "Ruota i posti scelti" : "Ruota tutta la banchina o il pontile"}
                     </p>
                   ) : (
                     <>
@@ -1609,64 +1558,14 @@ export function PlanEditor({
                     </p>
                   </div>
                 )}
-                {(moveMode === "modulo" || moveMode === "pontile") && group.length > 1 && (
+                {moveMode === "pontile" && group.length > 1 && (
                   <div>
                     <button type="button" className="btn btn-secondary btn-sm" disabled={!pxPerMeter} onClick={() => alignBerths(group)}>
                       Allinea in fila
                     </button>
                     <p className="hint mt-1">
-                      Raddrizza {moveMode === "modulo" ? "il modulo" : "il pontile"} dove si trova: stessa linea, stesso angolo, stessa
+                      Raddrizza la banchina o il pontile dove si trova: stessa linea, stesso angolo, stessa
                       distanza tra i posti, in ordine di codice.
-                    </p>
-                  </div>
-                )}
-                {moveMode === "pontile" && group.length > 1 && new Set(group.map((b) => b.module)).size > 1 && (
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        const ids = new Set(group.map((b) => b.id));
-                        const unit = selected.pierId;
-                        setBerths((list) => {
-                          const mod = nextModule(list, unit);
-                          return list.map((b) => (ids.has(b.id) ? { ...b, module: mod } : b));
-                        });
-                        setDirty(true);
-                        setNotice({ ok: true, message: `${ids.size} posti ora sono un modulo solo. Salva la pianta per tenerlo.` });
-                      }}
-                    >
-                      Rimetti in un modulo solo
-                    </button>
-                    <p className="hint mt-1">
-                      Il pontile è diviso in {new Set(group.map((b) => b.module)).size} moduli: se è un pezzo unico (per esempio dopo il cambio di
-                      ormeggio) riuniscili.
-                    </p>
-                  </div>
-                )}
-                {moveMode === "modulo" && (
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        const unit = selected.pierId;
-                        const again = withModules(
-                          berths.map((b) => (b.pierId === unit ? { ...b, module: null } : b)),
-                          pxPerMeter,
-                          width,
-                        );
-                        setBerths(again);
-                        const count = new Set(again.filter((b) => b.pierId === unit && b.module !== null).map((b) => b.module)).size;
-                        setDirty(true);
-                        setNotice({ ok: true, message: `Moduli riconosciuti di nuovo: ${count === 1 ? "1 modulo" : `${count} moduli`}. Salva la pianta per tenerli.` });
-                      }}
-                    >
-                      Riconosci di nuovo i moduli
-                    </button>
-                    <p className="hint mt-1">
-                      Rifà i moduli di questo pontile (o tratto) dalle posizioni attuali: fila per fila, uno accanto all&apos;altro o di
-                      fronte sulla stessa passerella. Per sistemarne uno a mano usa «posti scelti» → «Fai un modulo con questi posti».
                     </p>
                   </div>
                 )}
@@ -1696,7 +1595,7 @@ export function PlanEditor({
               Non ci sono ancora posti barca. Intanto puoi impostare la scala;
               poi crea pontili e posti in{" "}
               <a href="/impostazioni/pontili" className="link">
-                Pontili e posti
+                Darsene e posti
               </a>{" "}
               e torna qui per disporli.
             </p>

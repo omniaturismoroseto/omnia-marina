@@ -508,8 +508,10 @@ export const pierSections = pgTable(
     pierId: uuid("pier_id")
       .notNull()
       .references(() => piers.id, { onDelete: "cascade" }),
-    // Sigla del pontile da cui viene il tratto (es. CN): serve a riconoscerlo nell'editor della pianta.
+    // Nome della banchina o del pontile (es. «Pontile 1»); nei tratti nati da un'unione è la sigla del pontile di prima (es. CN).
     label: text("label").notNull(),
+    // Banchina (lungo la riva, posti su un lato) o pontile (verso il largo, posti sui due lati); vuoto = si ricava dai posti.
+    kind: text("kind").$type<"banchina" | "pontile">(),
     sortOrder: integer("sort_order").notNull().default(0),
     // Come in piers: linea dalla radice (a) alla testata (b) sulla foto e larghezza della passerella (0 = banchina).
     planAx: real("plan_ax"),
@@ -688,8 +690,10 @@ export const rates = pgTable(
     categoryId: uuid("category_id")
       .notNull()
       .references(() => berthCategories.id, { onDelete: "cascade" }),
-    // Vuoto = tariffa base. Nelle righe di un pontile gli importi a zero significano «come la tariffa base».
+    // Vuoto = tariffa base. Nelle righe di una darsena gli importi a zero significano «come la tariffa base».
     pierId: uuid("pier_id").references(() => piers.id, { onDelete: "cascade" }),
+    // Prezzi propri di una banchina o di un pontile della darsena (pierId è la sua darsena): gli importi a zero valgono come la darsena.
+    sectionId: uuid("section_id").references(() => pierSections.id, { onDelete: "cascade" }),
     dailyLow: integer("daily_low").notNull().default(0),
     dailyMid: integer("daily_mid").notNull().default(0),
     dailyHigh: integer("daily_high").notNull().default(0),
@@ -704,8 +708,8 @@ export const rates = pgTable(
     // Condominio (spese di gestione comuni) proposto nei contratti annuali.
     service: integer("service").notNull().default(0),
   },
-  // Una sola riga per listino, categoria e pontile; la riga della tariffa base (pontile vuoto) è unica anch'essa.
-  (t) => [unique("rates_list_category_pier_uq").on(t.priceListId, t.categoryId, t.pierId).nullsNotDistinct()],
+  // Una sola riga per listino, categoria, darsena e banchina/pontile; la riga della tariffa base (tutto vuoto) è unica anch'essa.
+  (t) => [unique("rates_list_category_pier_uq").on(t.priceListId, t.categoryId, t.pierId, t.sectionId).nullsNotDistinct()],
 );
 
 // Servizi a prezzo fisso del listino (posti auto, carrelli, cauzioni…), da proporre negli addebiti.

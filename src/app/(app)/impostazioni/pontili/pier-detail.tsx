@@ -4,23 +4,23 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { SavedHistoryButtons } from "@/components/saved-history";
-import { Form, FormMessage, SelectField, Submit } from "@/components/form";
+import { ActionButton, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import { ChevronLeft, Ellipsis, Map as MapIcon, Pencil, Plus, X } from "@/components/icons";
 import { STATE_LABEL } from "@/lib/berth-states";
 import { compareCodes } from "@/lib/berth-codes";
 import { moduleCodes, stripModules } from "@/lib/pier-strip";
-import { deletePier, mergePierInto } from "@/server/settings-actions";
+import { deletePier, mergePierInto, organizeStructuresAction } from "@/server/settings-actions";
 import { PierForm } from "../settings-forms";
 import { AddBerthsPanel } from "./add-berths";
 import { BerthEditor } from "./berth-panel";
-import { BulkCodesForm, BulkDeleteForm, BulkEditForm, BulkModuleForm, BulkSectionForm, pickedSummary } from "./bulk-forms";
+import { BulkCodesForm, BulkDeleteForm, BulkEditForm, BulkSectionForm, MoveToSectionForm, pickedSummary } from "./bulk-forms";
 import { Drawer } from "./drawer";
 import { STATE_CELL, STATE_ORDER, stateCounts } from "./states";
 import { moduleKey, type ManagerBerth, type ManagerCategory, type ManagerPier, type ManagerUnit } from "./types";
-import { ArrangeForm, DissolveSectionButton, ModuleNameForm, NumberingForm, RenameSectionForm, SplitSectionForm } from "./unit-tools";
+import { ArrangeForm, ModuleNameForm, NewSectionForm, NumberingForm, RenameSectionForm, SplitSectionForm } from "./unit-tools";
 
-type Bulk = "codes" | "numbers" | "module" | "section" | "delete";
-type UnitAction = "arrange" | "rename" | "split" | "dissolve";
+type Bulk = "codes" | "numbers" | "move" | "section" | "delete";
+type UnitAction = "arrange" | "rename" | "split";
 
 const unitKey = (u: ManagerUnit) => u.sectionId ?? "pontile";
 
@@ -44,13 +44,14 @@ export type PierTab = "posti" | "mappa" | "pontile";
 const TABS: { id: PierTab; label: string }[] = [
   { id: "posti", label: "Posti" },
   { id: "mappa", label: "Sulla mappa" },
-  { id: "pontile", label: "Pontile" },
+  { id: "pontile", label: "Darsena" },
 ];
 
 /**
- * Scheda di un pontile in tre linguette: «Posti» (i posti come in porto; si tocca un posto e a destra si modifica, se ne
- * toccano altri e si modificano insieme), «Sulla mappa» (l'editor della pianta inquadrato sul pontile) e «Pontile» (nome,
- * sigla, prezzi, disposizione, unione ed eliminazione). Tratti e moduli compaiono solo nei pontili che li usano.
+ * Scheda di una darsena (record di `piers`) in tre linguette: «Posti» (banchina per banchina e pontile per pontile; si tocca un
+ * posto e a destra si modifica, se ne toccano altri e si modificano insieme), «Sulla mappa» (l'editor della pianta inquadrato
+ * sulla darsena) e «Darsena» (nome, sigla, prezzi, unione ed eliminazione). Una darsena con posti fuori dalle strutture propone
+ * «Dividi in banchine e pontili» (ogni modulo della pianta diventa una struttura).
  */
 export function PierDetail({
   pier,
@@ -101,7 +102,10 @@ export function PierDetail({
 
   const selected = all.filter((b) => picked.has(b.id));
   const c = stateCounts(all);
-  const multi = units.some((u) => u.sectionId);
+  const multi = pier.sections.length > 0;
+  // Posti non ancora in una banchina o un pontile: la darsena va divisa.
+  const loose = units.find((u) => u.sectionId === null)?.berths ?? [];
+  const [creatingSection, setCreatingSection] = useState(false);
   const byCategory = categories.map((cat) => ({ cat, n: all.filter((b) => b.categoryId === cat.id).length })).filter((x) => x.n > 0);
   const codes = useMemo(() => [...existingCodes], [existingCodes]);
   const sameUnit = units.find((u) => selected.length > 0 && selected.every((b) => u.berths.some((x) => x.id === b.id)));
@@ -137,7 +141,7 @@ export function PierDetail({
       {/* Intestazione */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3">
         <button type="button" className="btn btn-ghost btn-sm -ml-2 lg:hidden" onClick={onBack}>
-          <ChevronLeft size={18} aria-hidden="true" /> Pontili
+          <ChevronLeft size={18} aria-hidden="true" /> Darsene
         </button>
         <h2 className="flex flex-wrap items-baseline gap-2 text-lg font-semibold text-ink">
           {pier.name} <span className="text-[15px] font-medium text-faint">{pier.code}</span>
@@ -186,6 +190,15 @@ export function PierDetail({
                 </>
               )}
               <span className="flex-1" />
+              <button type="button" className="btn btn-sm btn-secondary" onClick={() => setCreatingSection((v) => !v)}>
+                {creatingSection ? (
+                  "Chiudi"
+                ) : (
+                  <>
+                    <Plus size={16} aria-hidden="true" /> Banchina o pontile
+                  </>
+                )}
+              </button>
               <button type="button" className={`btn btn-sm ${add ? "btn-secondary" : "border-sea bg-sea-soft text-sea-dark hover:bg-white"}`} onClick={() => setAdd(add ? null : { sectionId: null })}>
                 {add ? (
                   "Chiudi"
@@ -196,6 +209,25 @@ export function PierDetail({
                 )}
               </button>
             </div>
+
+            {creatingSection && (
+              <div className="rounded-md border border-line-soft bg-paper p-3">
+                <NewSectionForm pierId={pier.id} onDone={() => setCreatingSection(false)} />
+              </div>
+            )}
+
+            {loose.length > 0 && (
+              <div className="space-y-2 rounded-md border border-warn/30 bg-warn-soft p-3 text-sm">
+                <p className="font-medium text-ink">Questa darsena non è ancora divisa in banchine e pontili.</p>
+                <p className="text-muted">
+                  Ogni parte staccata riconosciuta sulla mappa (prima si chiamava «modulo») diventa una banchina o un pontile, con un nome che poi
+                  cambi; i posti non ancora sulla mappa ne fanno una a parte. Codici, misure e contratti non cambiano, e si può annullare con «Indietro».
+                </p>
+                <ActionButton action={organizeStructuresAction} fields={{ pierId: pier.id }} size="sm">
+                  Dividi in banchine e pontili
+                </ActionButton>
+              </div>
+            )}
 
             {add && (
               <AddBerthsPanel
@@ -212,7 +244,7 @@ export function PierDetail({
               />
             )}
 
-            {all.length === 0 && !add && <p className="text-sm text-muted">Questo pontile non ha ancora posti: usa «Aggiungi posti».</p>}
+            {all.length === 0 && !add && <p className="text-sm text-muted">Questa darsena non ha ancora posti: crea una banchina o un pontile, poi «Aggiungi posti».</p>}
 
             {/* Posti, tratto per tratto (un pontile senza tratti ne ha uno solo, senza intestazione). */}
             {units.map((u) => {
@@ -227,7 +259,10 @@ export function PierDetail({
               return (
                 <section key={key} className="rounded-md border border-line-soft bg-white/70 p-3" aria-label={u.title}>
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <h3 className="text-sm font-semibold text-ink">{u.title}</h3>
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      {u.kind && <span className={`badge ${u.kind === "pontile" ? "bg-sea-soft text-sea-dark" : "bg-line-soft text-muted"}`}>{u.kind === "pontile" ? "Pontile" : "Banchina"}</span>}
+                      {u.title}
+                    </h3>
                     <span className="text-sm text-muted">
                       {uc.total} {uc.total === 1 ? "posto" : "posti"} · {uc.busy} {uc.busy === 1 ? "occupato" : "occupati"} · {uc.free} {uc.free === 1 ? "libero" : "liberi"}
                     </span>
@@ -238,13 +273,12 @@ export function PierDetail({
                         </button>
                       )}
                       <UnitMenu
-                        label="Tratto"
+                        label={u.kind === "pontile" ? "Pontile" : u.kind === "banchina" ? "Banchina" : "Posti"}
                         items={[
+                          u.sectionId && { label: "Nome e tipo", onClick: () => toggle("rename") },
                           u.berths.length > 0 && { label: "Disposizione dei posti", onClick: () => toggle("arrange") },
                           { label: "Aggiungi posti qui", onClick: () => setAdd({ sectionId: u.sectionId }) },
-                          u.sectionId && { label: "Rinomina il tratto", onClick: () => toggle("rename") },
-                          u.sectionId && { label: "Rendi pontile a sé", onClick: () => toggle("split") },
-                          u.sectionId && { label: "Togli il tratto", onClick: () => toggle("dissolve"), danger: true },
+                          u.sectionId && { label: "Rendi darsena a sé", onClick: () => toggle("split") },
                         ]}
                       />
                     </span>
@@ -252,13 +286,7 @@ export function PierDetail({
                   {open && (
                     <div className="mb-3 rounded-md border border-line-soft bg-paper p-3">
                       {open === "arrange" && <ArrangeForm pierId={pier.id} sectionId={u.sectionId} hasPlan={hasPlan} />}
-                      {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} onDone={() => setUnitAction(null)} />}
-                      {open === "dissolve" && u.sectionId && (
-                        <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-                          <span>I posti restano nel pontile, ma sulla mappa non si spostano più da soli.</span>
-                          <DissolveSectionButton sectionId={u.sectionId} label={u.label} />
-                        </div>
-                      )}
+                      {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} kind={u.kind ?? "banchina"} onDone={() => setUnitAction(null)} />}
                       {open === "split" && u.sectionId && <SplitSectionForm sectionId={u.sectionId} code={u.label.slice(0, 4).toUpperCase()} name={`${pier.name} ${u.label}`} />}
                     </div>
                   )}
@@ -325,15 +353,14 @@ export function PierDetail({
                     <button type="button" className={`${action} !text-bad hover:!bg-bad-soft`} onClick={() => setBulk("delete")}>
                       Elimina…
                     </button>
-                    <details className="mt-1">
-                      <summary className="cursor-pointer px-2 py-2 text-sm text-muted">Avanzate: tratti e moduli</summary>
-                      <button type="button" className={action} onClick={() => setBulk("module")}>
-                        Raggruppa in un modulo…
+                    {multi && (
+                      <button type="button" className={action} onClick={() => setBulk("move")}>
+                        Sposta in un&apos;altra banchina o pontile…
                       </button>
-                      <button type="button" className={action} onClick={() => setBulk("section")}>
-                        Fai un tratto con questi posti…
-                      </button>
-                    </details>
+                    )}
+                    <button type="button" className={action} onClick={() => setBulk("section")}>
+                      Fanne una banchina o un pontile nuovo…
+                    </button>
                   </div>
                 </div>
               )}
@@ -361,12 +388,12 @@ export function PierDetail({
           <section className="space-y-2">
             <h3 className="text-[15px] font-semibold text-ink">Nome e sigla</h3>
             <PierForm pier={pier} nextOrder={pier.sortOrder} others={piers.map((p) => ({ id: p.id, code: p.code, name: p.name }))} />
-            <p className="text-xs text-muted">L&apos;ordine dei pontili si cambia anche trascinando ⠿ nell&apos;elenco: vale per mappa, elenchi e tariffe.</p>
+            <p className="text-xs text-muted">L&apos;ordine delle darsene si cambia anche trascinando ⠿ nell&apos;elenco: vale per mappa, elenchi e tariffe.</p>
           </section>
 
           <section className="flex flex-wrap items-center gap-3 rounded-md border border-line-soft p-3">
             <span className="flex-1 text-sm text-muted">
-              Prezzi: <b className="text-ink">{pier.baseRate ? "usa la tariffa base" : "prezzi propri del pontile"}</b>
+              Prezzi: <b className="text-ink">{pier.baseRate ? "usa la tariffa base" : "prezzi propri della darsena"}</b> (banchine e pontili possono avere i loro)
             </span>
             <Link href={`/tariffe?pontile=${pier.id}`} className="btn btn-secondary btn-sm">
               Apri in Tariffe
@@ -382,22 +409,15 @@ export function PierDetail({
             </details>
           )}
 
-          <details className="rounded-md border border-line-soft p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-ink">Avanzate: tratti e moduli</summary>
-            <p className="mt-2 text-sm text-muted">
-              Servono solo se il pontile ha pezzi in direzioni diverse (una «L», un braccio) o gruppi di posti staccati. Per crearli: in «Posti» scegli i posti e, a
-              destra, «Avanzate» → «Fai un tratto con questi posti» o «Raggruppa in un modulo».
-              {multi ? " I tratti di questo pontile hanno il loro menu «Tratto» nella linguetta «Posti»." : ""}
-            </p>
-          </details>
+
 
           <section className="space-y-3 rounded-md border border-bad/25 p-3">
-            <h3 className="text-[15px] font-semibold text-ink">Unire o eliminare il pontile</h3>
+            <h3 className="text-[15px] font-semibold text-ink">Unire o eliminare la darsena</h3>
             {piers.length > 1 && (
               <Form action={mergePierInto} className="space-y-3">
                 <input type="hidden" name="pierId" value={pier.id} />
                 <p className="text-sm text-muted">
-                  I posti di {pier.name} passano al pontile scelto con codici, misure e contratti, e {pier.name} sparisce dagli elenchi. Sulla pianta restano un tratto a sé.
+                  Banchine, pontili e posti di {pier.name} passano alla darsena scelta con codici, misure e contratti, e {pier.name} sparisce dagli elenchi.
                 </p>
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="min-w-56 flex-1">
@@ -416,7 +436,7 @@ export function PierDetail({
               <DeleteConfirm pierId={pier.id} name={pier.name} count={all.length} onCancel={() => setConfirmDelete(false)} />
             ) : (
               <button type="button" className="btn btn-secondary btn-sm border-bad/40 text-bad" onClick={() => setConfirmDelete(true)}>
-                Elimina il pontile…
+                Elimina la darsena…
               </button>
             )}
           </section>
@@ -445,7 +465,7 @@ export function PierDetail({
       {bulk && selected.length > 0 && (
         <Drawer
           title={
-            { codes: "Cambia i codici", numbers: "Inverti la numerazione", module: "Raggruppa in un modulo", section: "Fai un tratto con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
+            { codes: "Cambia i codici", numbers: "Inverti la numerazione", move: "Sposta in un'altra banchina o pontile", section: "Nuova banchina o pontile con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
           }
           subtitle={`${selected.length === 1 ? "1 posto" : `${selected.length} posti`}: ${pickedSummary(selected)}`}
           onClose={() => setBulk(null)}
@@ -456,41 +476,11 @@ export function PierDetail({
             (sameUnit ? (
               <NumberingForm pierId={pier.id} hasPlan={hasPlan} scopes={[{ label: "I posti scelti", berthIds: selected.map((b) => b.id) }]} />
             ) : (
-              <p className="text-sm text-bad">I posti scelti sono in tratti diversi: la numerazione si gira tratto per tratto.</p>
+              <p className="text-sm text-bad">I posti scelti sono in banchine o pontili diversi: la numerazione si gira una struttura per volta.</p>
             ))}
-          {bulk === "module" &&
-            (() => {
-              // I moduli valgono dentro un tratto: i posti scelti devono essere tutti dello stesso.
-              if (!sameUnit) {
-                // Posti di tratti diversi: li riunisce prima in un tratto solo.
-                const involved = units.filter((u) => u.berths.some((x) => picked.has(x.id)));
-                const labels = involved.map((u) => u.label || u.title);
-                const best = [...involved].sort((a, b) => b.berths.length - a.berths.length)[0];
-                return (
-                  <BulkModuleForm
-                    pierId={pier.id}
-                    berths={selected}
-                    layout={[]}
-                    modules={[]}
-                    onDone={clearPicked}
-                    regroup={{ tratti: labels, label: (best?.label || commonPrefix(selected, pier.code)).slice(0, 20) }}
-                  />
-                );
-              }
-              const groups = stripModules(sameUnit.berths).filter((g) => g.module !== null);
-              return (
-                <BulkModuleForm
-                  pierId={pier.id}
-                  berths={selected}
-                  layout={sameUnit.berths.map((b) => ({ id: b.id, module: b.module }))}
-                  modules={groups.map((g, i) => ({
-                    module: g.module!,
-                    label: `${moduleNames[moduleKey(pier.id, sameUnit.sectionId, g.module!)] || `Modulo ${i + 1}`} (${moduleCodes(g.berths)})`,
-                  }))}
-                  onDone={clearPicked}
-                />
-              );
-            })()}
+          {bulk === "move" && (
+            <MoveToSectionForm pierId={pier.id} berths={selected} sections={pier.sections} onDone={() => setBulk(null)} />
+          )}
           {bulk === "delete" && <BulkDeleteForm pierId={pier.id} berths={selected} />}
         </Drawer>
       )}
@@ -689,8 +679,8 @@ function DeleteConfirm({ pierId, name, count, onCancel }: { pierId: string; name
       <p className="font-semibold">
         Eliminare «{name}»{count > 0 ? ` con i suoi ${count === 1 ? "posto" : `${count} posti`}` : ""}?
       </p>
-      <p>Se un posto ha contratti il pontile non si può eliminare. Per confermare scrivi il nome del pontile.</p>
-      <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} aria-label="Scrivi il nome del pontile per confermare" />
+      <p>Se un posto ha contratti la darsena non si può eliminare. Per confermare scrivi il nome della darsena.</p>
+      <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} aria-label="Scrivi il nome della darsena per confermare" />
       <div className="flex flex-wrap items-center gap-2">
         <Submit variant="danger" disabled={!ok}>
           Elimina definitivamente

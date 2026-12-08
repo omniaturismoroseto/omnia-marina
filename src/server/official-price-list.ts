@@ -122,7 +122,7 @@ export async function loadOfficialPriceList(tx: Tx, marinaId: string): Promise<{
       await tx
         .insert(rates)
         .values({ marinaId, priceListId: list.id, categoryId, pierId, ...values })
-        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId], set: values });
+        .onConflictDoUpdate({ target: [rates.priceListId, rates.categoryId, rates.pierId, rates.sectionId], set: values });
     }
   }
 

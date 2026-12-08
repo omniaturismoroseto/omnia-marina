@@ -115,6 +115,17 @@ describe("tariffa del pontile", () => {
     expect(pierRate([darsenaC], "pontile-c")?.dailyLow).toBe(0);
   });
 
+  it("banchina o pontile con prezzi propri: prima i suoi, poi la darsena, poi la tariffa base", () => {
+    const pontile1 = { ...zero, annual: 200000, pierId: "pontile-c", sectionId: "pontile-1" };
+    const r = pierRate([base, darsenaC, pontile1], "pontile-c", "pontile-1")!;
+    expect(r.annual).toBe(200000);
+    expect(r.dailyHigh).toBe(rate.dailyHigh);
+    // Darsena con la tariffa base: i prezzi propri della struttura valgono lo stesso.
+    expect(pierRate([base, darsenaC, pontile1], null, "pontile-1")!.annual).toBe(200000);
+    // Un'altra struttura della darsena usa i prezzi della darsena.
+    expect(pierRate([base, darsenaC, pontile1], "pontile-c", "pontile-2")!.annual).toBe(171000);
+  });
+
   it("nessuna riga: nessuna tariffa", () => {
     expect(pierRate([], "pontile-c")).toBeNull();
     expect(pierRate([darsenaC], null)).toBeNull();

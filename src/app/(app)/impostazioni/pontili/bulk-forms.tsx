@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckboxField, Field, Form, FormMessage, SelectField, Submit } from "@/components/form";
-import { deleteBerths, makeBerthSection, renameBerths, setBerthModuleAction, updateBerths } from "@/server/settings-actions";
+import { deleteBerths, makeBerthSection, moveToSectionAction, renameBerths, setBerthModuleAction, updateBerths } from "@/server/settings-actions";
 import { Notice } from "@/components/ui";
 import type { ManagerBerth, ManagerCategory } from "./types";
 
@@ -101,11 +101,11 @@ export function BulkSectionForm({ pierId, berths }: { pierId: string; berths: Ma
     <Form action={makeBerthSection} className="space-y-4">
       <Hidden pierId={pierId} berths={berths} />
       <p className="text-sm text-muted">
-        Il pontile si divide: i posti scelti diventano un tratto a sé, che nella Mappa del porto si sposta, ruota e traccia da solo (per esempio
-        un braccio del pontile). Per la gestione il pontile resta uno solo, con la stessa sigla, categoria e prezzi.
+        I posti scelti diventano una banchina o un pontile nuovo della stessa darsena, che nella Mappa del porto si sposta, ruota e traccia da
+        solo. Codici, misure e contratti non cambiano.
       </p>
-      <Field name="label" label="Nome del tratto" defaultValue={label} maxLength={20} required />
-      <Submit>Dividi</Submit>
+      <Field name="label" label="Nome" defaultValue={label} placeholder="Pontile 3" maxLength={40} required />
+      <Submit>Crea</Submit>
       <FormMessage />
     </Form>
   );
@@ -185,6 +185,34 @@ export function BulkModuleForm({
         ]}
       />
       <Submit>Unisci</Submit>
+      <FormMessage />
+    </Form>
+  );
+}
+
+/** Sposta i posti scelti in un'altra banchina o pontile della stessa darsena. */
+export function MoveToSectionForm({
+  pierId,
+  berths,
+  sections,
+  onDone,
+}: {
+  pierId: string;
+  berths: ManagerBerth[];
+  sections: { id: string; label: string; kind: "banchina" | "pontile" }[];
+  onDone?: () => void;
+}) {
+  return (
+    <Form action={moveToSectionAction} className="space-y-4" onSuccess={onDone}>
+      <Hidden pierId={pierId} berths={berths} />
+      <p className="text-sm text-muted">Codici, misure e contratti non cambiano. Sulla mappa i posti restano dove sono: se serve, li sistemi in «Sulla mappa».</p>
+      <SelectField
+        name="sectionId"
+        label="Sposta in"
+        placeholder="Scegli…"
+        options={sections.map((s) => ({ value: s.id, label: `${s.kind === "pontile" ? "Pontile" : "Banchina"} · ${s.label}` }))}
+      />
+      <Submit>Sposta</Submit>
       <FormMessage />
     </Form>
   );

@@ -57,7 +57,7 @@ export function planUnits<B extends { pierId: string; sectionId: string | null }
       units.push({
         id: s.id,
         pierId: pier.id,
-        name: `${pier.name} · tratto ${s.label}`,
+        name: `${pier.name} · ${s.label}`,
         pierName: pier.name,
         trace: s.trace,
         berths: own.filter((b) => b.sectionId === s.id),

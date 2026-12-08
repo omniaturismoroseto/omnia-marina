@@ -44,17 +44,20 @@ export function annualTotal(rate: Pick<RateRow, "annual" | "waste" | "service">,
 }
 
 /**
- * Tariffa di una categoria su un pontile con prezzi propri (pierId vuoto = tariffa base): ogni importo del pontile,
- * se compilato, prende il posto di quello della tariffa base. Così un pontile può ritoccare solo gli annuali e
- * continuare a usare i prezzi base per transiti e mensili. Restituisce null se non c'è nessuna delle due righe.
- * Per un pontile che usa la tariffa base (piers.base_rate) si passa null: vedi `ratePierId`.
+ * Tariffa di una categoria su una darsena con prezzi propri (pierId vuoto = tariffa base) e, se ha prezzi suoi, su una
+ * banchina o un pontile della darsena (sectionId): ogni importo compilato prende il posto di quello del livello sopra
+ * (struttura → darsena → tariffa base). Così una darsena può ritoccare solo gli annuali e continuare a usare i prezzi base
+ * per transiti e mensili. Restituisce null se non c'è nessuna riga.
+ * Per una darsena che usa la tariffa base (piers.base_rate) si passa pierId null: vedi `ratePierId`; i prezzi propri della
+ * banchina o del pontile valgono lo stesso.
  */
-export function pierRate<T extends RateRow & { pierId: string | null }>(rows: T[], pierId: string | null): RateRow | null {
-  const base = rows.find((r) => r.pierId === null) ?? null;
-  const own = pierId ? (rows.find((r) => r.pierId === pierId) ?? null) : null;
-  if (!base && !own) return null;
+export function pierRate<T extends RateRow & { pierId: string | null; sectionId?: string | null }>(rows: T[], pierId: string | null, sectionId: string | null = null): RateRow | null {
+  const base = rows.find((r) => r.pierId === null && !r.sectionId) ?? null;
+  const own = pierId ? (rows.find((r) => r.pierId === pierId && !r.sectionId) ?? null) : null;
+  const section = sectionId ? (rows.find((r) => r.sectionId === sectionId) ?? null) : null;
+  if (!base && !own && !section) return null;
   const merged = {} as RateRow;
-  for (const field of RATE_FIELDS) merged[field] = own?.[field] || base?.[field] || 0;
+  for (const field of RATE_FIELDS) merged[field] = section?.[field] || own?.[field] || base?.[field] || 0;
   return merged;
 }
 

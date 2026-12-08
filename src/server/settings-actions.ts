@@ -24,10 +24,12 @@ import { checkPassword, createAccount, setPassword } from "./credentials";
 import { activeContractMessage, activeContractsOnBerths } from "./contracts";
 import { DomainError, toFormState } from "./errors";
 import { stepHistory, withMarinaHistory, withPierHistory, type HistoryArea } from "./settings-history";
-import { arrangeUnit, dissolveSection, flipNumbering, regroupIntoModule, renameModule, setModules, mergePiers, renameSection, sectionFromBerths, splitSection, type MergeResult } from "./piers";
+import { arrangeUnit, dissolveSection, flipNumbering, moveBerthsToSection, organizeStructures, regroupIntoModule, renameModule, setModules, mergePiers, renameSection, sectionFromBerths, splitSection, type MergeResult } from "./piers";
 
 const ACCOUNT_SERVICE_DOWN = "Il servizio di accesso non risponde: riprova tra qualche minuto.";
 
+const structureName = () =>
+  z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string().min(1, "Dai un nome alla banchina o al pontile").max(40, "Al massimo 40 caratteri"));
 const ADMIN = ["admin" as const];
 const who = (ctx: { marinaId: string; user: { id: string } }) => ({ marinaId: ctx.marinaId, userId: ctx.user.id });
 const password = (message = "Almeno 10 caratteri") => z.preprocess((v) => (typeof v === "string" ? v : ""), z.string().min(10, message).max(200));
@@ -161,9 +163,9 @@ export async function stepSettingsHistory(_prev: FormState, formData: FormData):
   let targetId = ctx.marinaId;
   if (area === "pontile") {
     const pierId = formId(formData, "targetId");
-    if (!pierId) return fail("Pontile non trovato.");
+    if (!pierId) return fail("Darsena non trovata.");
     const [pier] = await db.select({ id: piers.id }).from(piers).where(and(eq(piers.id, pierId), eq(piers.marinaId, ctx.marinaId)));
-    if (!pier) return fail("Pontile non trovato.");
+    if (!pier) return fail("Darsena non trovata.");
     targetId = pier.id;
   }
   try {
@@ -245,14 +247,14 @@ export async function savePier(_prev: FormState, formData: FormData): Promise<Pi
           .set(data)
           .where(and(eq(piers.id, id), eq(piers.marinaId, ctx.marinaId)))
           .returning({ id: piers.id });
-        if (updated.length === 0) throw new DomainError("Pontile non trovato.");
+        if (updated.length === 0) throw new DomainError("Darsena non trovata.");
         const merged = await mergePiers(tx, ctx.marinaId, mergeInto.id, [id]);
         await audit(ctx, "modifica", "pontile", mergeInto.id, `Unito ${data.code} in ${mergeInto.code} (${merged.moved} posti)`, tx);
         return merged;
       });
     } catch (err) {
       const state = toFormState(err);
-      return err instanceof DomainError ? state : { ...state, message: "Esiste già un pontile con questa sigla.", errors: { code: "Sigla già usata" } };
+      return err instanceof DomainError ? state : { ...state, message: "Esiste già una darsena con questa sigla.", errors: { code: "Sigla già usata" } };
     }
     revalidatePath("/", "layout");
     // La scheda di questo pontile sparisce: il risultato lo mostra la pagina.
@@ -265,16 +267,16 @@ export async function savePier(_prev: FormState, formData: FormData): Promise<Pi
         .set(data)
         .where(and(eq(piers.id, id), eq(piers.marinaId, ctx.marinaId)))
         .returning({ id: piers.id });
-      if (updated.length === 0) return fail("Pontile non trovato.");
+      if (updated.length === 0) return fail("Darsena non trovata.");
     } else {
       await db.insert(piers).values({ marinaId: ctx.marinaId, ...data });
     }
   } catch (err) {
     const state = toFormState(err);
-    return { ...state, message: "Esiste già un pontile con questa sigla.", errors: { code: "Sigla già usata" } };
+    return { ...state, message: "Esiste già una darsena con questa sigla.", errors: { code: "Sigla già usata" } };
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: id ? "Salvato." : "Pontile aggiunto." };
+  return { ok: true, message: id ? "Salvato." : "Darsena aggiunta." };
 }
 
 // Esito dell'unione nell'indirizzo della pagina: lo legge `mergeNotice` in Pontili e posti.
@@ -287,12 +289,12 @@ function mergedUrl(r: MergeResult): string {
 export async function mergePierGroup(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const targetId = formId(formData, "targetId");
-  if (!targetId) return fail("Pontile non trovato.");
+  if (!targetId) return fail("Darsena non trovata.");
   const all = await db.select({ id: piers.id, name: piers.name }).from(piers).where(eq(piers.marinaId, ctx.marinaId));
   const target = all.find((p) => p.id === targetId);
-  if (!target) return fail("Pontile non trovato.");
+  if (!target) return fail("Darsena non trovata.");
   const sources = all.filter((p) => p.id !== targetId && pierGroupKey(p.name) === pierGroupKey(target.name)).map((p) => p.id);
-  if (sources.length === 0) return fail("Non ci sono altri pontili con questo nome.");
+  if (sources.length === 0) return fail("Non ci sono altre darsene con questo nome.");
   let result: MergeResult;
   try {
     result = await db.transaction(async (tx) => {
@@ -314,7 +316,7 @@ export async function reorderPiers(_prev: FormState, formData: FormData): Promis
   const ids = parseIdList(formData.get("ids"));
   const rows = await db.select({ id: piers.id, sortOrder: piers.sortOrder }).from(piers).where(eq(piers.marinaId, ctx.marinaId));
   const known = new Set(rows.map((p) => p.id));
-  if (ids.length !== rows.length || ids.some((id) => !known.has(id))) return fail("L'elenco dei pontili è cambiato: ricarica la pagina.");
+  if (ids.length !== rows.length || ids.some((id) => !known.has(id))) return fail("L'elenco delle darsene è cambiato: ricarica la pagina.");
   const current = new Map(rows.map((p) => [p.id, p.sortOrder]));
   await db.transaction(async (tx) => {
     for (const [i, id] of ids.entries()) {
@@ -330,8 +332,8 @@ export async function mergePierInto(_prev: FormState, formData: FormData): Promi
   const ctx = await requireMarina(ADMIN);
   const pierId = String(formData.get("pierId") ?? "");
   const targetId = String(formData.get("targetId") ?? "");
-  if (!z.uuid().safeParse(pierId).success || !z.uuid().safeParse(targetId).success) return fail("Scegli il pontile a cui unirlo.");
-  if (pierId === targetId) return fail("Scegli un altro pontile.");
+  if (!z.uuid().safeParse(pierId).success || !z.uuid().safeParse(targetId).success) return fail("Scegli la darsena a cui unirla.");
+  if (pierId === targetId) return fail("Scegli un'altra darsena.");
   let result: MergeResult;
   try {
     result = await db.transaction(async (tx) => {
@@ -360,7 +362,7 @@ export async function movePier(_prev: FormState, formData: FormData): Promise<Fo
     pierId,
     direction,
   );
-  if (!order) return rows.some((p) => p.id === pierId) ? { ok: true } : fail("Pontile non trovato.");
+  if (!order) return rows.some((p) => p.id === pierId) ? { ok: true } : fail("Darsena non trovata.");
   // Si riscrive l'ordine 0, 1, 2…: così anche numeri doppi o con buchi tornano in fila.
   const current = new Map(rows.map((p) => [p.id, p.sortOrder]));
   await db.transaction(async (tx) => {
@@ -375,16 +377,16 @@ export async function movePier(_prev: FormState, formData: FormData): Promise<Fo
 export async function deletePier(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const pierId = formId(formData, "pierId");
-  if (!pierId) return fail("Pontile non trovato.");
+  if (!pierId) return fail("Darsena non trovata.");
   try {
     const deleted = await db
       .delete(piers)
       .where(and(eq(piers.id, pierId), eq(piers.marinaId, ctx.marinaId)))
       .returning({ name: piers.name });
-    if (deleted.length === 0) return fail("Pontile non trovato.");
+    if (deleted.length === 0) return fail("Darsena non trovata.");
     await audit(ctx, "eliminazione", "pontile", pierId, deleted[0].name);
   } catch (err) {
-    return { ...toFormState(err), message: "Il pontile ha posti con contratti collegati e non può essere eliminato." };
+    return { ...toFormState(err), message: "La darsena ha posti con contratti collegati e non può essere eliminata." };
   }
   revalidatePath("/", "layout");
   return { ok: true };
@@ -423,7 +425,7 @@ export async function generateBerths(_prev: FormState, formData: FormData): Prom
     .from(berthCategories)
     .where(and(eq(berthCategories.id, d.categoryId), eq(berthCategories.marinaId, ctx.marinaId)))
     .limit(1);
-  if (!pier) return fail("Pontile non trovato.");
+  if (!pier) return fail("Darsena non trovata.");
   if (!category) return fail("Controlla i campi evidenziati.", { categoryId: "Categoria non trovata." });
   const prefix = d.prefix.toUpperCase();
 
@@ -450,7 +452,7 @@ export async function generateBerths(_prev: FormState, formData: FormData): Prom
       .where(and(eq(berths.pierId, pier.id), eq(berths.marinaId, ctx.marinaId))),
   ]);
   const chosen = d.sectionId ? sections.find((x) => x.id === d.sectionId) : undefined;
-  if (d.sectionId && !chosen) return fail("Tratto non trovato.");
+  if (d.sectionId && !chosen) return fail("Banchina o pontile non trovato.");
   const section = chosen ?? targetSection(sections, pierBerths, prefix);
 
   // I nuovi posti proseguono dopo quelli già presenti sullo stesso lato (vedi berthSlots).
@@ -489,14 +491,14 @@ export async function generateBerths(_prev: FormState, formData: FormData): Prom
   await audit(ctx, "creazione", "posti barca", pier.id, `${created.length} posti (${values[0].code}–${values[values.length - 1].code})`);
   revalidatePath("/", "layout");
   const skipped = values.length - created.length;
-  const where = section ? `nel tratto ${section.label}` : "sul pontile";
+  const where = section ? `in ${section.label}` : "nella darsena";
   const plan =
     placed === null || created.length === 0
       ? ""
       : placed === created.length
-        ? ` Già disposti sulla pianta ${where}, dopo gli altri: se serve ritoccali in Pianta dal vero.`
+        ? ` Già disposti sulla pianta ${where}, dopo gli altri: se serve ritoccali in Mappa del porto.`
         : placed > 0
-          ? ` ${placed} già disposti sulla pianta ${where}; gli altri (fuori dalla foto) vanno disposti in Pianta dal vero.`
+          ? ` ${placed} già disposti sulla pianta ${where}; gli altri (fuori dalla foto) vanno disposti in Mappa del porto.`
           : " Sulla pianta vanno disposti in Pianta dal vero: questo pontile non è ancora disegnato.";
   const made = created.length === 1 ? "1 posto creato" : `${created.length} posti creati`;
   return { ok: true, message: `${made}${skipped > 0 ? `, ${skipped} già esistenti saltati` : ""}.${plan}` };
@@ -754,10 +756,10 @@ export async function renameBerths(_prev: FormState, formData: FormData): Promis
 
 const sectionSchema = z.object({
   pierId: f.id(),
-  label: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string().min(1, "Dai un nome al tratto").max(20, "Al massimo 20 caratteri")),
+  label: structureName(),
 });
 
-// I posti scelti diventano un tratto della pianta, che nell'editor si sposta e si traccia da solo.
+// I posti scelti diventano una banchina o un pontile nuovo della darsena, che nell'editor si sposta e si traccia da solo.
 export async function makeBerthSection(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const parsed = parseForm(sectionSchema, formData);
@@ -765,14 +767,14 @@ export async function makeBerthSection(_prev: FormState, formData: FormData): Pr
   const ids = parseIdList(formData.get("berthIds"));
   try {
     const count = await db.transaction((tx) =>
-      withPierHistory(tx, who(ctx), parsed.data.pierId, `Dividi: tratto «${parsed.data.label}»`, async () => {
+      withPierHistory(tx, who(ctx), parsed.data.pierId, `Nuova struttura «${parsed.data.label}»`, async () => {
         const n = await sectionFromBerths(tx, ctx.marinaId, parsed.data.pierId, ids, parsed.data.label);
-        await audit(ctx, "modifica", "pontile", parsed.data.pierId, `Tratto «${parsed.data.label}» della pianta (${n} posti)`, tx);
+        await audit(ctx, "modifica", "pontile", parsed.data.pierId, `Struttura «${parsed.data.label}» (${n} posti)`, tx);
         return n;
       }),
     );
     revalidatePath("/", "layout");
-    return { ok: true, message: `Tratto «${parsed.data.label}» creato con ${count} ${count === 1 ? "posto" : "posti"}: in Mappa del porto ora si sposta da solo.` };
+    return { ok: true, message: `«${parsed.data.label}» creato con ${count} ${count === 1 ? "posto" : "posti"}: sulla mappa ora si sposta da solo.` };
   } catch (err) {
     return toFormState(err);
   }
@@ -801,7 +803,7 @@ export async function arrangeBerths(_prev: FormState, formData: FormData): Promi
     revalidatePath("/", "layout");
     return {
       ok: true,
-      message: `${result.count} posti ridisposti in ordine di codice.${result.onPlan ? " Sulla pianta sono stati rimessi lungo la linea: se serve ritoccali in Pianta dal vero." : ""}`,
+      message: `${result.count} posti ridisposti in ordine di codice.${result.onPlan ? " Sulla pianta sono stati rimessi lungo la linea: se serve ritoccali in Mappa del porto." : ""}`,
     };
   } catch (err) {
     return toFormState(err);
@@ -841,7 +843,7 @@ const layoutSchema = z.array(z.object({ id: z.uuid(), module: z.number().int().m
 export async function setBerthModuleAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const pierId = formId(formData, "pierId");
-  if (!pierId) return fail("Pontile non trovato.");
+  if (!pierId) return fail("Darsena non trovata.");
   const ids = parseIdList(formData.get("berthIds"));
   if (ids.length === 0) return fail("Scegli almeno un posto.");
   const rawTarget = String(formData.get("target") ?? "");
@@ -913,7 +915,8 @@ export async function renameModuleAction(_prev: FormState, formData: FormData): 
 
 const sectionLabelSchema = z.object({
   sectionId: f.id(),
-  label: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""), z.string().min(1, "Dai un nome al tratto").max(20, "Al massimo 20 caratteri")),
+  label: structureName(),
+  kind: z.preprocess((v) => (v === "banchina" || v === "pontile" ? v : undefined), z.enum(["banchina", "pontile"]).optional()),
 });
 
 async function sectionPier(tx: Tx, marinaId: string, sectionId: string): Promise<string> {
@@ -921,7 +924,7 @@ async function sectionPier(tx: Tx, marinaId: string, sectionId: string): Promise
     .select({ pierId: pierSections.pierId })
     .from(pierSections)
     .where(and(eq(pierSections.id, sectionId), eq(pierSections.marinaId, marinaId)));
-  if (!row) throw new DomainError("Tratto non trovato.");
+  if (!row) throw new DomainError("Banchina o pontile non trovato.");
   return row.pierId;
 }
 
@@ -932,22 +935,95 @@ export async function renameSectionAction(_prev: FormState, formData: FormData):
   try {
     await db.transaction(async (tx) => {
       const pierId = await sectionPier(tx, ctx.marinaId, parsed.data.sectionId);
-      await withPierHistory(tx, who(ctx), pierId, "Nome del tratto", async () => {
-        await renameSection(tx, ctx.marinaId, parsed.data.sectionId, parsed.data.label);
-        await audit(ctx, "modifica", "tratto", parsed.data.sectionId, `Tratto «${parsed.data.label}»`, tx);
+      await withPierHistory(tx, who(ctx), pierId, "Nome e tipo della struttura", async () => {
+        await renameSection(tx, ctx.marinaId, parsed.data.sectionId, parsed.data.label, parsed.data.kind);
+        await audit(ctx, "modifica", "tratto", parsed.data.sectionId, `${parsed.data.kind === "pontile" ? "Pontile" : "Banchina"} «${parsed.data.label}»`, tx);
       });
     });
   } catch (err) {
     return toFormState(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Tratto rinominato." };
+  return { ok: true, message: "Salvato." };
+}
+
+// Divide una darsena in banchine e pontili: ogni modulo riconosciuto sulla pianta diventa una struttura a sé.
+export async function organizeStructuresAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const pierId = String(formData.get("pierId") ?? "");
+  if (!z.uuid().safeParse(pierId).success) return fail("Darsena non trovata.");
+  try {
+    const n = await db.transaction(async (tx) => {
+      const [marina] = await tx.select({ m: marinas.planPxPerMeter }).from(marinas).where(eq(marinas.id, ctx.marinaId));
+      return withPierHistory(tx, who(ctx), pierId, "Divisa in banchine e pontili", async () => {
+        const count = await organizeStructures(tx, ctx.marinaId, pierId, marina?.m ?? null);
+        await audit(ctx, "modifica", "pontile", pierId, `Divisa in ${count} banchine e pontili`, tx);
+        return count;
+      });
+    });
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Fatto: ${n === 1 ? "una struttura" : `${n} banchine e pontili`}. Controlla nomi e tipi.` };
+  } catch (err) {
+    return toFormState(err);
+  }
+}
+
+const newSectionSchema = z.object({
+  pierId: f.id(),
+  label: structureName(),
+  kind: f.choice(["banchina", "pontile"]),
+});
+
+// Nuova banchina o nuovo pontile (vuoto) in una darsena; i posti si aggiungono poi con «Aggiungi posti».
+export async function createSectionAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const parsed = parseForm(newSectionSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const d = parsed.data;
+  try {
+    await db.transaction(async (tx) => {
+      const [pier] = await tx.select({ id: piers.id }).from(piers).where(and(eq(piers.id, d.pierId), eq(piers.marinaId, ctx.marinaId)));
+      if (!pier) throw new DomainError("Darsena non trovata.");
+      const existing = await tx.select({ sortOrder: pierSections.sortOrder }).from(pierSections).where(eq(pierSections.pierId, pier.id));
+      await tx
+        .insert(pierSections)
+        .values({ marinaId: ctx.marinaId, pierId: pier.id, label: d.label, kind: d.kind, sortOrder: existing.reduce((max, x) => Math.max(max, x.sortOrder), -1) + 1 });
+      await audit(ctx, "crea", "tratto", null, `${d.kind === "pontile" ? "Pontile" : "Banchina"} «${d.label}»`, tx);
+    });
+  } catch (err) {
+    return toFormState(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${d.kind === "pontile" ? "Pontile creato" : "Banchina creata"}: ora aggiungi i posti.` };
+}
+
+// Sposta i posti scelti in un'altra banchina o pontile della stessa darsena.
+export async function moveToSectionAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const pierId = String(formData.get("pierId") ?? "");
+  const sectionId = String(formData.get("sectionId") ?? "");
+  const ids = String(formData.get("berthIds") ?? "").split(",").filter((id) => z.uuid().safeParse(id).success);
+  if (!z.uuid().safeParse(pierId).success) return fail("Darsena non trovata.");
+  if (!z.uuid().safeParse(sectionId).success) return fail("Scegli dove spostarli.", { sectionId: "Scegli dove spostarli" });
+  try {
+    const n = await db.transaction((tx) =>
+      withPierHistory(tx, who(ctx), pierId, "Posti spostati", async () => {
+        const count = await moveBerthsToSection(tx, ctx.marinaId, pierId, ids, sectionId);
+        await audit(ctx, "modifica", "pontile", pierId, `${count} posti spostati in un'altra struttura`, tx);
+        return count;
+      }),
+    );
+    revalidatePath("/", "layout");
+    return { ok: true, message: n === 0 ? "Erano già lì." : `Spostati ${n === 1 ? "1 posto" : `${n} posti`}.` };
+  } catch (err) {
+    return toFormState(err);
+  }
 }
 
 export async function dissolveSectionAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const sectionId = String(formData.get("sectionId") ?? "");
-  if (!z.uuid().safeParse(sectionId).success) return fail("Tratto non trovato.");
+  if (!z.uuid().safeParse(sectionId).success) return fail("Banchina o pontile non trovato.");
   try {
     await db.transaction(async (tx) => {
       const pierId = await sectionPier(tx, ctx.marinaId, sectionId);
@@ -984,7 +1060,7 @@ export async function splitSectionAction(_prev: FormState, formData: FormData): 
     });
   } catch (err) {
     const state = toFormState(err);
-    return err instanceof DomainError ? state : { ...state, message: "Esiste già un pontile con questa sigla.", errors: { code: "Sigla già usata" } };
+    return err instanceof DomainError ? state : { ...state, message: "Esiste già una darsena con questa sigla.", errors: { code: "Sigla già usata" } };
   }
   revalidatePath("/", "layout");
   redirect(`/impostazioni/pontili?pontile=${pierId}`);
@@ -994,7 +1070,7 @@ export async function splitSectionAction(_prev: FormState, formData: FormData): 
 export async function deleteBerths(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const pierId = formId(formData, "pierId");
-  if (!pierId) return fail("Pontile non trovato.");
+  if (!pierId) return fail("Darsena non trovata.");
   const list = await pickedBerths(ctx.marinaId, pierId, formData);
   if (list.length === 0) return fail("Scegli almeno un posto.");
   const ids = list.map((b) => b.id);

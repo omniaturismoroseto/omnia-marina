@@ -49,7 +49,7 @@ export async function resolveAudience(marinaId: string, audience: Audience): Pro
         .from(piers)
         .where(and(eq(piers.id, audience.pierId), eq(piers.marinaId, marinaId)))
         .limit(1);
-      if (!pier) throw new DomainError("Pontile non trovato.", "pierId");
+      if (!pier) throw new DomainError("Darsena non trovata.", "pierId");
       return { ownerIds: await activeOwners(and(eq(berths.pierId, audience.pierId))), label: pier.name };
     }
     case "tipo":
