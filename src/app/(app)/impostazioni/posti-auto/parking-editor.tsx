@@ -328,7 +328,7 @@ export function ParkingEditor({ map, imageUrl, initial }: { map: PlanMapData; im
           : points.length === 0
             ? `Clicca dove inizia la fila (il posto ${chosen[0].code}).`
             : `Ora clicca dove finisce la fila (il posto ${chosen[chosen.length - 1].code}).`
-        : "Tocca un posto auto per sceglierlo (Maiuscole o Ctrl per sceglierne altri) e trascinalo; trascina la mappa per muoverti, rotellina o due dita per ingrandire.";
+        : "Tocca un posto auto per sceglierlo (Maiuscole o Ctrl per sceglierne altri) e trascinalo; trascina la mappa per muoverti, Ctrl + rotellina o due dita per ingrandire.";
 
   const toolButton = (value: Tool, label: string, Icon: typeof Plus, disabled = false) => (
     <button

@@ -123,7 +123,7 @@ export const GUIDE: GuideSection[] = [
           "Lo schema mostra anche terra, edifici, aree verdi e i servizi del porto (bar, ristorante, parcheggio, cantiere, carburante…) con le loro icone; sotto la mappa c'è l'elenco dei servizi. Si preparano in «Impostazioni» → «Mappa del porto» → «Sfondo e servizi della mappa».",
           "«Foto dal vero» mostra le stesse barche e i servizi sopra la foto aerea.",
           "I posti auto riservati (se messi sulla mappa in Impostazioni → Posti auto) compaiono come rettangoli grigi con il loro codice: chiari se liberi nel giorno mostrato, scuri se assegnati (al passaggio dicono a chi); bordo continuo = coperto, tratteggiato = scoperto. Sotto la mappa il conteggio dei liberi e degli assegnati.",
-          "Trascina con il mouse o con un dito per spostarti; ingrandisci con la rotellina, allargando due dita o con un doppio clic. Quando sei ingrandito, il pulsante in basso a destra torna alla vista intera.",
+          "Trascina con il mouse o con un dito per spostarti; ingrandisci tenendo premuto Ctrl (⌘ sul Mac) mentre giri la rotellina, allargando due dita o con un doppio clic. La rotellina da sola fa scorrere la pagina, così passando sopra la mappa non si ingrandisce per sbaglio. Quando sei ingrandito, il pulsante in basso a destra torna alla vista intera.",
           "Su un posto libero l'ufficio trova «Assegna il posto»: apre un contratto nuovo già con posto e data.",
         ],
       },
