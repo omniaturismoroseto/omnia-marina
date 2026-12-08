@@ -1,5 +1,5 @@
 // Disegno pulito del porto ricavato dalla pianta dal vero: pontili come strisce grigie e, su ogni posto,
-// la barca orientata con la poppa verso il pontile. Tutte le coordinate sono in pixel della foto.
+// la barca orientata con la prua verso il pontile (ormeggio di prua). Tutte le coordinate sono in pixel della foto.
 
 import { isAlongside, longAxis, rowAxis, type Point } from "./plan";
 
@@ -19,6 +19,8 @@ export interface DrawingPier {
   name: string;
   // Linea tracciata dalla radice alla testata, con la larghezza in metri (0 = banchina); null se mai tracciata.
   trace: { a: Point; b: Point; widthM: number } | null;
+  /** Senza linea propria: la linea della darsena a cui appartiene, se c'è; serve solo a capire da che parte sta il pontile. */
+  refTrace?: { a: Point; b: Point } | null;
   berths: DrawingBerth[];
 }
 
@@ -32,7 +34,8 @@ export interface PierShape {
 
 export interface Drawing {
   piers: PierShape[];
-  // Per ogni posto: +1 se la poppa sta verso la y positiva del posto (prima della rotazione), -1 se verso la negativa.
+  // Per ogni posto: +1 se il pontile sta verso la y positiva del posto (prima della rotazione), -1 se verso la negativa.
+  // (Il nome resta «stern» per storia: è il lato del posto attaccato al pontile.)
   stern: Map<string, 1 | -1>;
   bounds: { x: number; y: number; width: number; height: number };
 }
@@ -97,15 +100,36 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
       const meanOf = (side: "sx" | "dx") => mean(bySide[side].map(across));
       // dir: segno, lungo n, della direzione verso il pontile.
       const dirOf = new Map<string, number>();
+      // Linea della darsena (banchina o pontile ricavato dalla divisione in strutture): se i posti le stanno accanto dice da che
+      // parte sta il pontile, qualunque sia l'angolo dei posti (un posto girato di 180° non cambia lato).
+      const ref = pier.refTrace && Math.hypot(pier.refTrace.b.x - pier.refTrace.a.x, pier.refTrace.b.y - pier.refTrace.a.y) > 1 ? pier.refTrace : null;
+      const refN = ref
+        ? (() => {
+            const len = Math.hypot(ref.b.x - ref.a.x, ref.b.y - ref.a.y);
+            return { x: -(ref.b.y - ref.a.y) / len, y: (ref.b.x - ref.a.x) / len };
+          })()
+        : null;
+      const toRef = (b: DrawingBerth) => (ref && refN ? dot({ x: ref.a.x - b.x, y: ref.a.y - b.y }, refN) : 0);
+      const maxLen = (Math.max(...list.map((b) => Math.max(b.lengthCm, b.beamCm))) / 100) * m;
+      const nearRef = Boolean(ref) && !both && list.length > 0 && mean(list.map((b) => Math.abs(toRef(b)))) < 2 * maxLen;
       for (const b of list) {
         const v = longAxis(b.angle);
         let dir: number;
         if (both) dir = Math.sign(meanOf(b.side === "sx" ? "dx" : "sx") - across(b)) || 1;
+        else if (nearRef) dir = Math.sign(dot(refN!, n) * toRef(b)) || 1;
         // All'inglese il lato lungo non dice dove sta il pontile: vale la regola del tracciamento (sx a sinistra, cioè verso -n).
         else if (alongside.has(b.id)) dir = b.side === "sx" ? 1 : -1;
         else dir = Math.sign(dot(b.side === "sx" ? v : { x: -v.x, y: -v.y }, n)) || 1;
         dirOf.set(b.id, dir);
-        stern.set(b.id, alongside.has(b.id) || Math.sign(dot(v, n)) * dir >= 0 ? 1 : -1);
+      }
+      // Un lato solo, senza riferimenti: tutti i posti dalla stessa parte (vince la maggioranza), così un posto girato non si stacca.
+      if (!both && !nearRef) {
+        const vote = Math.sign([...dirOf.values()].reduce((sum, v) => sum + v, 0)) || 1;
+        for (const b of list) dirOf.set(b.id, vote);
+      }
+      for (const b of list) {
+        const v = longAxis(b.angle);
+        stern.set(b.id, alongside.has(b.id) || Math.sign(dot(v, n)) * dirOf.get(b.id)! >= 0 ? 1 : -1);
       }
       // Bordo del posto verso il pontile: la poppa (di prua) o il fianco (all'inglese).
       const sternAt = (b: DrawingBerth) => {

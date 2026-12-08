@@ -39,7 +39,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 /**
  * Il porto con i posti barca. `foto`: sopra la foto aerea; `schema`: disegno pulito con i pontili grigi.
- * In entrambi ogni posto mostra la barca che lo occupa, con le sue misure e la poppa verso il pontile.
+ * In entrambi ogni posto mostra la barca che lo occupa, con le sue misure e la prua verso il pontile (ormeggio di prua),
+ * allineata alla prua: barche lunghe e corte toccano tutte il pontile.
  */
 export function PlanView({
   mode,
@@ -128,20 +129,21 @@ export function PlanView({
         const slot = slotStyle(b.state, mode);
         const boat = BOAT[b.state];
         const o = b.occupant;
-        const sternSign = drawing.stern.get(b.id) ?? 1;
+        // Lato del posto attaccato al pontile (+1 = y positiva del posto): lì va la prua.
+        const pierSign = drawing.stern.get(b.id) ?? 1;
         const selected = b.id === selectedId;
         const label = `Posto ${b.code}: ${b.note ?? STATE_LABEL[b.state]}${o ? `, ${o.boatName}` : ""}`;
 
-        // La barca vera: lunga e larga quanto dichiarato (un poco di sporgenza al massimo), con la poppa al pontile.
+        // La barca vera: lunga e larga quanto dichiarato (un poco di sporgenza al massimo), con la prua al pontile.
         let boatShape: { d: string; y: number; l: number; w: number } | null = null;
         if (boat && o) {
           const bl = clamp((o.boatLengthCm / 100) * m, 2 * m, l * 1.1);
           const bw = clamp((o.boatBeamCm / 100) * m, 1 * m, w * 0.94);
-          const sternGap = Math.min(0.4 * m, l * 0.04);
-          boatShape = { d: boatPath(bl, bw), y: sternSign * (l / 2 - sternGap - bl / 2), l: bl, w: bw };
+          const bowGap = Math.min(0.4 * m, l * 0.04);
+          boatShape = { d: boatPath(bl, bw), y: pierSign * (l / 2 - bowGap - bl / 2), l: bl, w: bw };
         }
         const textColor = boatShape && boat ? boat.text : slot.text;
-        // Il codice sta al centro della barca (che è spostata verso la poppa), altrimenti al centro del posto.
+        // Il codice sta al centro della barca (che è spostata verso il pontile), altrimenti al centro del posto.
         const angle = ((b.planAngle ?? 0) * Math.PI) / 180;
         const shift = boatShape?.y ?? 0;
         const tx = b.planX - Math.sin(angle) * shift;
@@ -172,7 +174,7 @@ export function PlanView({
                 strokeWidth={0.08 * m}
               />
               {boatShape && boat && (
-                <g transform={`translate(0 ${boatShape.y}) scale(1 ${sternSign})`}>
+                <g transform={`translate(0 ${boatShape.y}) scale(1 ${-pierSign})`}>
                   <path
                     d={boatShape.d}
                     fill={boat.fill}

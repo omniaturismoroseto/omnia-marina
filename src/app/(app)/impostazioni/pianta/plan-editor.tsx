@@ -84,6 +84,7 @@ export function PlanEditor({
     bx?: number | null;
     by?: number | null;
     widthM?: number | null;
+    refTrace?: { a: Point; b: Point } | null;
   }[];
   initialBerths: EditorBerth[];
   /** Pontile o tratto da proporre subito (da «Apri nella pianta» in Pontili e posti). */
@@ -295,6 +296,7 @@ export function PlanEditor({
         id: p.id,
         name: p.name,
         trace: traces[p.id] ?? savedTraces.current[p.id] ?? null,
+        refTrace: p.refTrace ?? null,
         berths: berths.flatMap((b) =>
           b.pierId === p.id && b.x !== null && b.y !== null
             ? [{ id: b.id, side: b.side, x: b.x, y: b.y, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm }]
@@ -866,7 +868,7 @@ export function PlanEditor({
     });
   }
 
-  // Scelta dell'ormeggio: di prua (perpendicolari, poppa al pontile) o all'inglese (di fianco, una barca dietro l'altra).
+  // Scelta dell'ormeggio: di prua (perpendicolari, prua al pontile) o all'inglese (di fianco, una barca dietro l'altra).
   const mooringPicker = (value: Mooring, onChange: (v: Mooring) => void, id: string) => (
     <div className="grid grid-cols-2 gap-1 rounded-md border border-line bg-white p-0.5 text-sm" role="group" aria-label="Ormeggio" id={id}>
       {(["punta", "inglese"] as const).map((v) => (

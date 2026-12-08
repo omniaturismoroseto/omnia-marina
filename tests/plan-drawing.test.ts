@@ -49,6 +49,30 @@ describe("schema disegnato del porto", () => {
     expect(box.maxY).toBeCloseTo(510);
   });
 
+  it("banchina senza linea propria (divisa dalla darsena): il lato del pontile viene dalla linea della darsena", () => {
+    const quay = [berth("t1", "sx", 0), berth("t2", "sx", 1), berth("t3", "sx", 2)];
+    // Banchina tracciata dalla parte «sbagliata» (flip): i posti sx finiscono sotto la linea, che sta sopra di loro.
+    const berths = placed(quay, a, b, 0, true);
+    // Un posto girato di 180° (come ruotato a mano): non deve cambiare verso.
+    berths[1] = { ...berths[1], angle: berths[1].angle + 180 };
+    const d = buildDrawing([{ id: "q", name: "Banchina", trace: null, refTrace: { a, b }, berths }], M)!;
+    // Il pontile sta sopra (y minori): verso la y negativa dei posti a 0°, verso la positiva per quello girato.
+    expect(d.stern.get("t1")).toBe(-1);
+    expect(d.stern.get("t3")).toBe(-1);
+    expect(d.stern.get("t2")).toBe(1);
+  });
+
+  it("un lato solo senza nessuna linea: un posto girato segue gli altri", () => {
+    const quay = [berth("u1", "sx", 0), berth("u2", "sx", 1), berth("u3", "sx", 2)];
+    const berths = placed(quay, a, b, 0);
+    const d0 = buildDrawing([{ id: "q", name: "Banchina", trace: null, berths }], M)!;
+    berths[1] = { ...berths[1], angle: berths[1].angle + 180 };
+    const d = buildDrawing([{ id: "q", name: "Banchina", trace: null, berths }], M)!;
+    // Stesso lato fisico del pontile degli altri: col posto girato il segno si inverte.
+    expect(d.stern.get("u1")).toBe(d0.stern.get("u1"));
+    expect(d.stern.get("u2")).toBe(-d0.stern.get("u2")!);
+  });
+
   it("banchina tracciata con i lati invertiti: la terra sta dietro le poppe", () => {
     const quay = [berth("t1", "sx", 0), berth("t2", "sx", 1)];
     // Con flip i posti «sx» finiscono sotto la linea.

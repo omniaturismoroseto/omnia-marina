@@ -97,6 +97,7 @@ export async function loadPlanMap(marinaId: string): Promise<PlanMapData | null>
       id: unit.id,
       name: unit.pierName,
       trace: unit.trace,
+      refTrace: unit.refTrace,
       berths: unit.berths.map((b) => ({ id: b.id, side: b.side, x: b.planX, y: b.planY, angle: b.planAngle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm })),
     })),
     berths: placed.map(({ id, code, planX, planY, planAngle, lengthCm, beamCm }) => ({ id, code, planX, planY, planAngle, lengthCm, beamCm })),
