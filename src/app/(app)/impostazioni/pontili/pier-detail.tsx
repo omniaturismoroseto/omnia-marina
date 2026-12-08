@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { SavedHistoryButtons } from "@/components/saved-history";
 import { ActionButton, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import { ChevronLeft, Ellipsis, Map as MapIcon, Pencil, Plus, X } from "@/components/icons";
@@ -39,18 +39,17 @@ function nextNumber(prefix: string, codes: string[]): number {
   return numbers.length ? Math.max(...numbers) + 1 : 1;
 }
 
-export type PierTab = "posti" | "mappa" | "pontile";
+export type PierTab = "posti" | "pontile";
 
 const TABS: { id: PierTab; label: string }[] = [
   { id: "posti", label: "Posti" },
-  { id: "mappa", label: "Sulla mappa" },
   { id: "pontile", label: "Darsena" },
 ];
 
 /**
- * Scheda di una darsena (record di `piers`) in tre linguette: «Posti» (banchina per banchina e pontile per pontile; si tocca un
- * posto e a destra si modifica, se ne toccano altri e si modificano insieme), «Sulla mappa» (l'editor della pianta inquadrato
- * sulla darsena) e «Darsena» (nome, sigla, prezzi, unione ed eliminazione). Una darsena con posti fuori dalle strutture propone
+ * Scheda di una darsena (record di `piers`) in due linguette: «Posti» (banchina per banchina e pontile per pontile; si tocca un
+ * posto e a destra si modifica, se ne toccano altri e si modificano insieme), sotto la scheda c'è la mappa della darsena
+ * (in PiersManager) e «Darsena» (nome, sigla, prezzi, unione ed eliminazione). Una darsena con posti fuori dalle strutture propone
  * «Dividi in banchine e pontili» (ogni modulo della pianta diventa una struttura).
  */
 export function PierDetail({
@@ -63,7 +62,6 @@ export function PierDetail({
   moduleNames,
   tab,
   onTab,
-  mapSlot,
   onShowMap,
   picked: pickedIds,
   onPickedChange,
@@ -80,9 +78,7 @@ export function PierDetail({
   moduleNames: Record<string, string>;
   tab: PierTab;
   onTab: (tab: PierTab) => void;
-  /** L'editor della pianta, mostrato nella linguetta «Sulla mappa»; null senza pianta. */
-  mapSlot: ReactNode;
-  /** Apre «Sulla mappa» inquadrata sul pontile (null) o su un tratto; manca senza pianta. */
+  /** Apre la mappa sotto i posti, inquadrata sulla darsena (null) o su una banchina o un pontile; manca senza pianta. */
   onShowMap?: (unitId: string | null) => void;
   /** Posti scelti (restano scelti passando alla mappa e tornando). */
   picked: string[];
@@ -161,7 +157,7 @@ export function PierDetail({
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => (t.id === "mappa" && onShowMap ? onShowMap(null) : onTab(t.id))}
+            onClick={() => onTab(t.id)}
             className={`-mb-px min-h-11 shrink-0 border-b-[3px] px-4 text-[15px] ${tab === t.id ? "border-sea font-semibold text-sea-dark" : "border-transparent font-medium text-muted hover:text-ink"}`}
           >
             {t.label}
@@ -365,20 +361,6 @@ export function PierDetail({
                 </div>
               )}
             </aside>
-          )}
-        </div>
-      )}
-
-      {tab === "mappa" && (
-        <div className="px-4 py-4">
-          {mapSlot ?? (
-            <p className="text-sm text-muted">
-              Il porto non ha ancora la mappa: caricala da{" "}
-              <Link href="/impostazioni/pianta" className="link">
-                Mappa del porto
-              </Link>
-              .
-            </p>
           )}
         </div>
       )}

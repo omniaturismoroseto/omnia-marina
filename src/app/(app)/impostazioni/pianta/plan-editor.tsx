@@ -271,7 +271,13 @@ export function PlanEditor({
   useEffect(() => {
     onSelectionRef.current = onSelectionChange;
   });
+  // La scelta iniziale (all'apertura dell'editor) non è dell'utente: non si comunica, così i posti scelti fuori restano.
+  const selectionShown = useRef(false);
   useEffect(() => {
+    if (!selectionShown.current) {
+      selectionShown.current = true;
+      return;
+    }
     onSelectionRef.current?.(selectionKey ? selectionKey.split(",") : []);
   }, [selectionKey]);
   const selectedPier = selected
