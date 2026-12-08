@@ -1,4 +1,4 @@
-// Nuovi codici per più posti insieme (Impostazioni → Pontili e posti → «Scegli più posti» → «Cambia i codici»).
+// Nuovi codici per più posti insieme (Impostazioni → Pontili e posti → «Posti» → posti scelti → «Cambia i codici…»).
 
 /** Confronto «naturale» dei codici: A2 prima di A10, CN30 prima di CS1. */
 export function compareCodes(a: string, b: string): number {

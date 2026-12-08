@@ -46,7 +46,7 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
     db.select({ width: marinas.planWidth, pxPerMeter: marinas.planPxPerMeter }).from(marinas).where(eq(marinas.id, ctx.marinaId)),
     db.select({ n: count() }).from(rates).where(eq(rates.marinaId, ctx.marinaId)),
     db.select().from(berthModules).where(eq(berthModules.marinaId, ctx.marinaId)),
-    // L'editor della pianta si apre sotto la scheda del pontile («Mostra sulla mappa»).
+    // L'editor della pianta sta nella linguetta «Sulla mappa» della scheda del pontile.
     loadPlanEditor(ctx.marinaId),
     // Contratti attivi in corso o futuri, posto per posto: il loro codice non si può cambiare.
     db

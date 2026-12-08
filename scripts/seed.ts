@@ -369,24 +369,24 @@ async function main() {
     // Assegnazione barca → posto: [indice barca, codice posto, rate, stato pagamenti]
     type Pay = "tutto" | "parziale" | "niente";
     const ANNUAL: [number, string, number, Pay][] = [
-      [0, "B01", 2, "tutto"],
-      [1, "A01", 1, "tutto"],
-      [2, "B02", 3, "parziale"],
-      [3, "A02", 1, "tutto"],
-      [4, "C01", 3, "tutto"],
-      [5, "C02", 2, "parziale"],
-      [6, "C03", 2, "tutto"],
-      [7, "A03", 1, "niente"],
-      [8, "C04", 3, "tutto"],
-      [9, "A04", 2, "tutto"],
-      [10, "C09", 3, "parziale"],
-      [11, "A05", 1, "tutto"],
-      [12, "C05", 2, "tutto"],
-      [14, "C06", 3, "tutto"],
-      [15, "C07", 2, "niente"],
-      [16, "A06", 1, "tutto"],
-      [19, "B03", 2, "tutto"],
-      [20, "C08", 3, "parziale"],
+      [0, "B1", 2, "tutto"],
+      [1, "A1", 1, "tutto"],
+      [2, "B2", 3, "parziale"],
+      [3, "A2", 1, "tutto"],
+      [4, "C1", 3, "tutto"],
+      [5, "C2", 2, "parziale"],
+      [6, "C3", 2, "tutto"],
+      [7, "A3", 1, "niente"],
+      [8, "C4", 3, "tutto"],
+      [9, "A4", 2, "tutto"],
+      [10, "C9", 3, "parziale"],
+      [11, "A5", 1, "tutto"],
+      [12, "C5", 2, "tutto"],
+      [14, "C6", 3, "tutto"],
+      [15, "C7", 2, "niente"],
+      [16, "A6", 1, "tutto"],
+      [19, "B3", 2, "tutto"],
+      [20, "C8", 3, "parziale"],
     ];
 
     const priceOf = (berthCode: string, type: "annuale" | "stagionale" | "mensile" | "transito", startDate: string, endDate: string) => {
@@ -448,7 +448,7 @@ async function main() {
     }
 
     // Due barche annuali oggi sono fuori in mare.
-    for (const code of ["B01", "C03"]) {
+    for (const code of ["B1", "C3"]) {
       const [c] = await tx.select({ id: contracts.id }).from(contracts).where(eq(contracts.berthId, berthByCode.get(code)!.id));
       await recordMovement(tx, dock, c.id, "uscita", "Rientro previsto in serata.");
     }
@@ -456,12 +456,12 @@ async function main() {
     // ── Transiti ──
     // Passati (estate), per dare storia alla contabilità. Il check-out ha accorciato nulla: date già concluse.
     const pastTransits: [number, string, string, number][] = [
-      [13, "T01", `${year}-07-04`, 5],
-      [17, "T02", `${year}-07-18`, 7],
-      [18, "T03", `${year}-08-02`, 10],
-      [21, "T08", `${year}-08-09`, 4],
-      [13, "T04", `${year}-08-20`, 6],
-      [17, "T02", `${year}-09-05`, 3],
+      [13, "T1", `${year}-07-04`, 5],
+      [17, "T2", `${year}-07-18`, 7],
+      [18, "T3", `${year}-08-02`, 10],
+      [21, "T8", `${year}-08-09`, 4],
+      [13, "T4", `${year}-08-20`, 6],
+      [17, "T2", `${year}-09-05`, 3],
     ];
     for (const [boatIndex, berthCode, startDate, nights] of pastTransits) {
       const boat = boatRows[boatIndex];
@@ -498,12 +498,12 @@ async function main() {
 
     // In corso e in arrivo: [barca, posto, giorni da oggi all'arrivo, notti, arrivato?, pagato?]
     const liveTransits: [number, string, number, number, boolean, boolean][] = [
-      [13, "T01", -3, 3, true, true], // parte oggi
-      [17, "T03", -1, 4, true, true],
-      [18, "T05", -2, 3, true, false], // parte domani, da incassare
-      [21, "T08", 0, 2, false, false], // arriva oggi
-      [20, "T06", 0, 5, false, false], // arriva oggi
-      [14, "T02", 2, 3, false, false], // arriva tra due giorni
+      [13, "T1", -3, 3, true, true], // parte oggi
+      [17, "T3", -1, 4, true, true],
+      [18, "T5", -2, 3, true, false], // parte domani, da incassare
+      [21, "T8", 0, 2, false, false], // arriva oggi
+      [20, "T6", 0, 5, false, false], // arriva oggi
+      [14, "T2", 2, 3, false, false], // arriva tra due giorni
     ];
     for (const [boatIndex, berthCode, offset, nights, arrived, paid] of liveTransits) {
       const boat = boatRows[boatIndex];
@@ -540,12 +540,12 @@ async function main() {
     await createContract(tx, office, {
       ownerId: boatRows[0].ownerId,
       boatId: boatRows[0].id,
-      berthId: berthByCode.get("B01")!.id,
+      berthId: berthByCode.get("B1")!.id,
       type: "annuale",
       status: "bozza",
       startDate: `${year + 1}-01-01`,
       endDate: `${year + 1}-12-31`,
-      amountCents: priceOf("B01", "annuale", `${year + 1}-01-01`, `${year + 1}-12-31`),
+      amountCents: priceOf("B1", "annuale", `${year + 1}-01-01`, `${year + 1}-12-31`),
       vatRate: 22,
       signedOn: null,
       notes: "Rinnovo proposto, in attesa di firma.",
@@ -617,8 +617,8 @@ async function main() {
 
     // ── Segnalazioni di banchina ──
     await tx.insert(tasks).values([
-      { marinaId, kind: "manutenzione", priority: "alta", title: "Colonnina B07 senza corrente", description: "Il differenziale salta appena si collega una presa. Segnalato dal proprietario di Marlin.", berthId: berthByCode.get("B07")!.id, createdBy: dockId, createdAt: new Date(Date.now() - 20 * 3_600_000) },
-      { marinaId, kind: "assistenza", priority: "normale", status: "in_corso", title: "Assistenza ormeggio Albatros", description: "Arrivo previsto verso le 17 al posto T08. Servono due persone.", berthId: berthByCode.get("T08")!.id, boatId: boatRows[21].id, createdBy: officeId, createdAt: new Date(Date.now() - 5 * 3_600_000) },
+      { marinaId, kind: "manutenzione", priority: "alta", title: "Colonnina B07 senza corrente", description: "Il differenziale salta appena si collega una presa. Segnalato dal proprietario di Marlin.", berthId: berthByCode.get("B7")!.id, createdBy: dockId, createdAt: new Date(Date.now() - 20 * 3_600_000) },
+      { marinaId, kind: "assistenza", priority: "normale", status: "in_corso", title: "Assistenza ormeggio Albatros", description: "Arrivo previsto verso le 17 al posto T08. Servono due persone.", berthId: berthByCode.get("T8")!.id, boatId: boatRows[21].id, createdBy: officeId, createdAt: new Date(Date.now() - 5 * 3_600_000) },
       { marinaId, kind: "manutenzione", priority: "normale", title: "Trappa da sostituire al posto A12", description: "Trappa di sinistra sfilacciata vicino al corpo morto.", berthId: berthByCode.get("A12")!.id, createdBy: dockId, createdAt: new Date(Date.now() - 3 * 86_400_000) },
       { marinaId, kind: "segnalazione", priority: "bassa", title: "Parabordo alla deriva nel bacino", description: "Recuperato e lasciato in ufficio, colore blu.", createdBy: dockId, createdAt: new Date(Date.now() - 86_400_000) },
       { marinaId, kind: "servizio", priority: "normale", status: "chiusa", title: "Rifornimento acqua Levante", description: null, boatId: boatRows[17].id, createdBy: officeId, createdAt: new Date(Date.now() - 6 * 86_400_000), closedBy: dockId, closedAt: new Date(Date.now() - 6 * 86_400_000 + 3_600_000), resolution: "Fatto, 300 litri." },

@@ -1,33 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ActionButton, CheckboxField, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
+import { CheckboxField, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { STATE_LABEL } from "@/lib/berth-states";
 import { contractNumberLabel } from "@/lib/contract-numbers";
 import { formatDate } from "@/lib/dates";
 import { metersInput } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL } from "@/lib/labels";
-import { deleteBerth, saveBerth } from "@/server/settings-actions";
-import { Drawer } from "./drawer";
+import { saveBerth } from "@/server/settings-actions";
 import { STATE_CELL } from "./states";
 import type { ManagerBerth, ManagerCategory } from "./types";
 
-/** Scheda di un posto senza lasciare la pagina: chi lo occupa oggi, misure, categoria, stato e note. */
-export function BerthPanel({
-  berth,
-  where,
-  categories,
-  onClose,
-}: {
-  berth: ManagerBerth;
-  /** «Pontile G · tratto CN» */
-  where: string;
-  categories: ManagerCategory[];
-  onClose: () => void;
-}) {
+/** Dati di un posto nella colonna a destra della scheda del pontile: chi lo occupa oggi, misure, categoria, stato e note. */
+export function BerthEditor({ berth, categories }: { berth: ManagerBerth; categories: ManagerCategory[] }) {
   const o = berth.occupant;
   return (
-    <Drawer title={`Posto ${berth.code}`} subtitle={where} onClose={onClose}>
+    <div className="space-y-4">
       <div className={`rounded-md border px-3 py-2.5 text-sm ${STATE_CELL[berth.state]}`}>
         <p className="font-semibold">{STATE_LABEL[berth.state]}</p>
         {o ? (
@@ -93,7 +81,7 @@ export function BerthPanel({
           <Field name="draftCm" label="Fondale (m)" defaultValue={metersInput(berth.draftCm)} inputMode="decimal" />
           <SelectField
             name="side"
-            label="Lato del pontile"
+            label="Lato"
             defaultValue={berth.side}
             options={[
               { value: "sx", label: "Sinistro" },
@@ -112,17 +100,6 @@ export function BerthPanel({
         </div>
       </Form>
 
-      <div className="border-t border-line-soft pt-4">
-        <ActionButton
-          action={deleteBerth}
-          fields={{ berthId: berth.id, stay: "1" }}
-          variant="danger"
-          size="sm"
-          confirm={`Eliminare il posto ${berth.code}? Se ha contratti non si può: va messo fuori servizio.`}
-        >
-          Elimina il posto
-        </ActionButton>
-      </div>
-    </Drawer>
+    </div>
   );
 }
