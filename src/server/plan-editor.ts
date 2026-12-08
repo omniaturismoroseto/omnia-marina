@@ -98,10 +98,10 @@ export async function loadPlanEditor(marinaId: string) {
 }
 
 // Impronta di posizioni, lati e moduli dei posti: cambia quando cambia la loro disposizione.
-function layoutStamp(rows: { side: string; position: number; x: number | null; y: number | null; angle: number | null; module: number | null }[]): string {
+function layoutStamp(rows: { side: string; position: number; x: number | null; y: number | null; angle: number | null; module: number | null; lengthCm: number; beamCm: number }[]): string {
   let h = 0;
   for (const r of rows) {
-    const text = `${r.side}${r.position}|${r.x ?? ""}|${r.y ?? ""}|${r.angle ?? ""}|${r.module ?? ""};`;
+    const text = `${r.side}${r.position}|${r.x ?? ""}|${r.y ?? ""}|${r.angle ?? ""}|${r.module ?? ""}|${r.lengthCm}x${r.beamCm};`;
     for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
   }
   return (h >>> 0).toString(36);

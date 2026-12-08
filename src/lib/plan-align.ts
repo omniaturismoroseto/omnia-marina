@@ -1,6 +1,6 @@
 // «Allinea in fila» nell'editor della Mappa del porto: rimette dritti i posti scelti, dove sono.
 import { compareCodes } from "./berth-codes";
-import { normalizeAngle, rowAxis, type Placement } from "./plan";
+import { normalizeAngle, rowAxis, type Placement, type Point } from "./plan";
 
 export interface AlignBerth {
   id: string;
@@ -21,12 +21,24 @@ const median = (values: number[]) => {
 };
 
 /**
+ * Estremità dei posti di misure diverse: «prua» = allineati sul lato verso l'acqua (lontano dal pontile), «pontile» = sul lato del
+ * pontile, «centro» = centri in linea (le estremità sporgono da tutte e due le parti).
+ */
+export type AlignEnds = "prua" | "pontile" | "centro";
+
+/**
  * Posti scelti rimessi in fila: direzione dall'orientamento medio dei posti (all'inglese, se stanno uno dietro l'altro, lungo il
  * loro lato lungo), verso dal primo all'ultimo codice; le file (una, o
  * due una di fronte all'altra) si riconoscono dalla distanza di traverso. Ogni fila diventa dritta, in ordine di codice, a passo
  * uguale (quello medio di prima, ma mai sovrapposti), tutte dalla stessa radice e con i posti allo stesso angolo.
  */
-export function alignRows(berths: AlignBerth[], pxPerMeter: number): Placement[] {
+export function alignRows(
+  berths: AlignBerth[],
+  pxPerMeter: number,
+  ends: AlignEnds = "centro",
+  /** Linea del pontile (tracciata o ricavata dai posti): dice da che parte di ogni fila sta il pontile. */
+  pierLine: { a: Point; b: Point } | null = null,
+): Placement[] {
   if (berths.length < 2 || pxPerMeter <= 0) return [];
   const axis = rowAxis(berths, pxPerMeter);
   const alongside = axis.mooring === "inglese";
@@ -57,12 +69,29 @@ export function alignRows(berths: AlignBerth[], pxPerMeter: number): Placement[]
   const lineAngle = (Math.atan2(d.y, d.x) * 180) / Math.PI;
   const angle = normalizeAngle(alongside ? lineAngle + 90 : lineAngle);
 
-  return rows.flatMap((row) => {
-    const offset = median(row.map(across));
+  // Metà ingombro di traverso di un posto (di prua metà lunghezza, all'inglese metà larghezza).
+  const half = (b: AlignBerth) => ((alongside ? b.beamCm : b.lengthCm) / 200) * pxPerMeter;
+  const offsets = rows.map((row) => median(row.map(across)));
+  const lineAcross = pierLine
+    ? (((pierLine.a.x - origin.x) * left.x + (pierLine.a.y - origin.y) * left.y) + ((pierLine.b.x - origin.x) * left.x + (pierLine.b.y - origin.y) * left.y)) / 2
+    : null;
+  // Da che parte (+1 = verso «left», -1 = al contrario) sta il pontile per ogni fila: la linea del pontile o, senza, l'altra fila.
+  const pierSide = (i: number): number => {
+    if (lineAcross !== null && Math.abs(lineAcross - offsets[i]) > 1e-6) return Math.sign(lineAcross - offsets[i]);
+    const others = offsets.filter((_, j) => j !== i);
+    if (others.length === 0) return 0;
+    return Math.sign(others.reduce((sum, o) => sum + o, 0) / others.length - offsets[i]);
+  };
+
+  return rows.flatMap((row, i) => {
+    const s = ends === "centro" ? 0 : pierSide(i) * (ends === "pontile" ? 1 : -1);
+    // Lato da allineare: dove le estremità stanno ora in mediana; ogni posto vi appoggia la sua estremità.
+    const edge = median(row.map((b) => across(b) + s * half(b)));
     return [...row]
       .sort((p, q) => compareCodes(p.code, q.code))
-      .map((b, i) => {
-        const t = start + pitch * i;
+      .map((b, k) => {
+        const t = start + pitch * k;
+        const offset = s === 0 ? offsets[i] : edge - s * half(b);
         return { id: b.id, x: round1(origin.x + d.x * t + left.x * offset), y: round1(origin.y + d.y * t + left.y * offset), angle };
       });
   });

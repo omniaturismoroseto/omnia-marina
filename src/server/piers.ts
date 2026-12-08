@@ -8,6 +8,7 @@ import { berthSizePx, berthSlots, layoutPier, mooringAlong } from "@/lib/plan";
 import { assignModules } from "@/lib/plan-modules";
 import { clipTrace, estimateTrace, fitTrace, renumberPier, type Trace } from "@/lib/plan-extend";
 import { mirrorBerths } from "@/lib/plan-mirror";
+import { keepPierEnd } from "@/lib/plan-resize";
 import { traceFromColumns, unitPositions } from "@/lib/plan-units";
 import { DomainError } from "./errors";
 
@@ -603,4 +604,95 @@ export async function moveBerthsToSection(tx: Tx, marinaId: string, pierId: stri
     if (!still) await tx.delete(pierSections).where(and(eq(pierSections.id, id), eq(pierSections.marinaId, marinaId)));
   }
   return picked.length;
+}
+
+/**
+ * Misure dei posti cambiate dalla scheda: sulla pianta ogni posto resta attaccato al pontile (o alla banchina) e cambia verso
+ * l'acqua (`keepPierEnd`). `before`: le misure di prima. La linea è quella salvata della banchina o del pontile (o della
+ * darsena) o, se manca, quella ricavata dai posti com'erano.
+ */
+export async function keepBerthsOnPier(tx: Tx, marinaId: string, before: { id: string; lengthCm: number; beamCm: number }[]): Promise<void> {
+  const changed = new Map(before.map((b) => [b.id, b]));
+  if (changed.size === 0) return;
+  const [marina] = await tx.select({ m: marinas.planPxPerMeter }).from(marinas).where(eq(marinas.id, marinaId)).limit(1);
+  const m = marina?.m ?? 0;
+  if (!m) return;
+  const rows = await tx
+    .select({
+      id: berths.id,
+      pierId: berths.pierId,
+      sectionId: berths.sectionId,
+      side: berths.side,
+      position: berths.position,
+      x: berths.planX,
+      y: berths.planY,
+      angle: berths.planAngle,
+      lengthCm: berths.lengthCm,
+      beamCm: berths.beamCm,
+    })
+    .from(berths)
+    .where(and(eq(berths.marinaId, marinaId), inArray(berths.id, [...changed.keys()])));
+  const moving = rows.filter((r) => {
+    const old = changed.get(r.id)!;
+    return r.x !== null && r.y !== null && (old.lengthCm !== r.lengthCm || old.beamCm !== r.beamCm);
+  });
+  if (moving.length === 0) return;
+
+  const pierIds = [...new Set(moving.map((r) => r.pierId))];
+  const [pierRows, sectionRows, unitRows] = await Promise.all([
+    tx.select().from(piers).where(and(eq(piers.marinaId, marinaId), inArray(piers.id, pierIds))),
+    tx.select().from(pierSections).where(inArray(pierSections.pierId, pierIds)),
+    tx
+      .select({
+        id: berths.id,
+        pierId: berths.pierId,
+        sectionId: berths.sectionId,
+        side: berths.side,
+        position: berths.position,
+        x: berths.planX,
+        y: berths.planY,
+        angle: berths.planAngle,
+        lengthCm: berths.lengthCm,
+        beamCm: berths.beamCm,
+      })
+      .from(berths)
+      .where(and(eq(berths.marinaId, marinaId), inArray(berths.pierId, pierIds))),
+  ]);
+  const unitKey = (r: { pierId: string; sectionId: string | null }) => r.sectionId ?? r.pierId;
+  const lines = new Map<string, Trace | null>();
+  const lineOf = (r: { pierId: string; sectionId: string | null }): Trace | null => {
+    const key = unitKey(r);
+    if (lines.has(key)) return lines.get(key)!;
+    const section = r.sectionId ? sectionRows.find((s) => s.id === r.sectionId) : null;
+    const pier = pierRows.find((p) => p.id === r.pierId);
+    let line = section ? traceFromColumns(section) : null;
+    // La linea della darsena vale solo se la darsena non è divisa in banchine e pontili.
+    if (!line && !r.sectionId && pier) line = traceFromColumns(pier);
+    if (!line) {
+      // Posti com'erano (misure di prima), per ricavare la linea dove stava.
+      const placed = unitRows
+        .filter((b) => unitKey(b) === key && b.x !== null && b.y !== null)
+        .map((b) => {
+          const old = changed.get(b.id);
+          return {
+            side: b.side,
+            position: b.position,
+            x: b.x!,
+            y: b.y!,
+            angle: b.angle ?? 0,
+            lengthCm: old?.lengthCm ?? b.lengthCm,
+            beamCm: old?.beamCm ?? b.beamCm,
+          };
+        });
+      line = estimateTrace(placed, m);
+    }
+    lines.set(key, line);
+    return line;
+  };
+
+  for (const r of moving) {
+    const old = changed.get(r.id)!;
+    const at = keepPierEnd({ x: r.x!, y: r.y!, angle: r.angle ?? 0, lengthCm: old.lengthCm, beamCm: old.beamCm }, r, lineOf(r), m);
+    if (at.x !== r.x || at.y !== r.y) await tx.update(berths).set({ planX: at.x, planY: at.y }).where(eq(berths.id, r.id));
+  }
 }

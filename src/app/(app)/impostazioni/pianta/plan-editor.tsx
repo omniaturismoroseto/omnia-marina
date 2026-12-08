@@ -21,7 +21,7 @@ import { pathOf, type PlanFeature } from "@/lib/plan-features";
 import { PIER, SHAPE, WATER } from "@/lib/plan-style";
 import { Field, Form, FormMessage, Submit } from "@/components/form";
 import { compareCodes } from "@/lib/berth-codes";
-import { alignRows, stretchRows } from "@/lib/plan-align";
+import { alignRows, stretchRows, type AlignEnds } from "@/lib/plan-align";
 import { estimateTrace, fitTrace } from "@/lib/plan-extend";
 import { assignModules } from "@/lib/plan-modules";
 import { MAX_BERTHS_PER_SIDE, planBerths } from "@/lib/plan-analysis";
@@ -168,6 +168,8 @@ export function PlanEditor({
     "pontile",
   );
   const lastAngle = useRef(0);
+  // «Allinea in fila»: quale estremità dei posti di misure diverse mettere in linea.
+  const [alignEnds, setAlignEnds] = useState<AlignEnds>("prua");
   // Ultimo pontile tracciato: serve a rifarlo con i lati invertiti senza ricliccare sulla foto.
   const [lastTrace, setLastTrace] = useState<{
     pierId: string;
@@ -381,12 +383,21 @@ export function PlanEditor({
   function alignBerths(chosen: EditorBerth[]) {
     if (!pxPerMeter) return;
     const list = chosen.filter((b) => b.x !== null && b.y !== null);
+    if (list.length === 0) return;
+    // Linea del pontile della struttura: quella appena tracciata o, se manca, ricavata da tutti i suoi posti disposti.
+    const unitId = list[0].pierId;
+    const unitPlaced = berths
+      .filter((b) => b.pierId === unitId && b.x !== null && b.y !== null)
+      .map((b) => ({ side: b.side, position: b.position, x: b.x!, y: b.y!, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm }));
+    const line = traces[unitId] ?? estimateTrace(unitPlaced, pxPerMeter);
     placePicked(
       alignRows(
         list.map((b) => ({ id: b.id, code: b.code, x: b.x!, y: b.y!, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm })),
         pxPerMeter,
+        alignEnds,
+        line,
       ),
-      `${list.length} posti rimessi in fila. Se serve, ritocca e salva la pianta.`,
+      `${list.length} posti rimessi in fila${alignEnds === "prua" ? ", allineati sulla prua" : alignEnds === "pontile" ? ", allineati sul lato del pontile" : ""}. Se serve, ritocca e salva la pianta.`,
       "keep",
     );
   }
@@ -1381,6 +1392,16 @@ export function PlanEditor({
                   <button type="button" className="btn btn-secondary btn-sm" disabled={!pxPerMeter || pickedBerths.filter((b) => b.x !== null).length < 2} onClick={alignPicked}>
                     Allinea in fila
                   </button>
+                  <select
+                    aria-label="Estremità da allineare"
+                    className="input h-8 w-auto py-0 text-sm"
+                    value={alignEnds}
+                    onChange={(e) => setAlignEnds(e.target.value as AlignEnds)}
+                  >
+                    <option value="prua">sulla prua</option>
+                    <option value="pontile">sul lato del pontile</option>
+                    <option value="centro">al centro</option>
+                  </select>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -1412,7 +1433,8 @@ export function PlanEditor({
                   </button>
                 </div>
                 <p className="hint">
-                  «Allinea in fila» li raddrizza dove sono: stessa linea, stesso angolo, stessa distanza, in ordine di codice. «Ridisegna con
+                  «Allinea in fila» li raddrizza dove sono: stessa linea, stesso angolo, stessa distanza, in ordine di codice; i posti di misure
+                  diverse si allineano sulla prua (lato acqua), sul lato del pontile o al centro, come scegli accanto. «Ridisegna con
                   una linea»: clicca inizio e fine sulla foto e si rimettono lungo la linea (larghezza della passerella: quella di «Disponi un
                   pontile»).
                 </p>
@@ -1560,12 +1582,25 @@ export function PlanEditor({
                 )}
                 {moveMode === "pontile" && group.length > 1 && (
                   <div>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={!pxPerMeter} onClick={() => alignBerths(group)}>
-                      Allinea in fila
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={!pxPerMeter} onClick={() => alignBerths(group)}>
+                        Allinea in fila
+                      </button>
+                      <select
+                        aria-label="Estremità da allineare"
+                        className="input h-8 w-auto py-0 text-sm"
+                        value={alignEnds}
+                        onChange={(e) => setAlignEnds(e.target.value as AlignEnds)}
+                      >
+                        <option value="prua">sulla prua</option>
+                        <option value="pontile">sul lato del pontile</option>
+                        <option value="centro">al centro</option>
+                      </select>
+                    </div>
                     <p className="hint mt-1">
                       Raddrizza la banchina o il pontile dove si trova: stessa linea, stesso angolo, stessa
-                      distanza tra i posti, in ordine di codice.
+                      distanza tra i posti, in ordine di codice. I posti di misure diverse si allineano sulla prua (lato acqua), sul lato del
+                      pontile o al centro, come scegli accanto.
                     </p>
                   </div>
                 )}
