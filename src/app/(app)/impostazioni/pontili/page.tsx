@@ -132,7 +132,13 @@ export default page(async function PiersPage({ searchParams }: { searchParams: S
         : null,
     };
   });
-  const managerCategories = categories.map((c) => ({ id: c.id, name: c.name, label: `${c.name} (${formatDimensions(c.maxLengthCm, c.maxBeamCm)})` }));
+  const managerCategories = categories.map((c) => ({
+    id: c.id,
+    name: c.name,
+    label: `${c.name} (${formatDimensions(c.maxLengthCm, c.maxBeamCm)})`,
+    maxLengthCm: c.maxLengthCm,
+    maxBeamCm: c.maxBeamCm,
+  }));
 
   // Pontili con lo stesso nome: si propone di unirli.
   const duplicates = groupPiersByName(pierRows).filter((g) => g.piers.length > 1);

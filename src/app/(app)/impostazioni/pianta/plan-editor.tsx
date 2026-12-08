@@ -376,7 +376,7 @@ export function PlanEditor({
     setNotice({ ok: true, message });
   }
 
-  // «Allinea in fila»: dritti dove sono, in ordine di codice, a passo uguale (posti scelti, modulo o pontile).
+  // «Allinea in fila»: dritti dove sono, in ordine di codice, uno accanto all'altro (posti scelti, banchina o pontile).
   function alignPicked() {
     alignBerths(berths.filter((b) => picked.has(b.id)));
   }
@@ -1433,7 +1433,7 @@ export function PlanEditor({
                   </button>
                 </div>
                 <p className="hint">
-                  «Allinea in fila» li raddrizza dove sono: stessa linea, stesso angolo, stessa distanza, in ordine di codice; i posti di misure
+                  «Allinea in fila» li raddrizza dove sono: stessa linea, stesso angolo, uno accanto all&apos;altro senza spazi, in ordine di codice; i posti di misure
                   diverse si allineano sulla prua (lato acqua), sul lato del pontile o al centro, come scegli accanto. «Ridisegna con
                   una linea»: clicca inizio e fine sulla foto e si rimettono lungo la linea (larghezza della passerella: quella di «Disponi un
                   pontile»).
@@ -1598,8 +1598,8 @@ export function PlanEditor({
                       </select>
                     </div>
                     <p className="hint mt-1">
-                      Raddrizza la banchina o il pontile dove si trova: stessa linea, stesso angolo, stessa
-                      distanza tra i posti, in ordine di codice. I posti di misure diverse si allineano sulla prua (lato acqua), sul lato del
+                      Raddrizza la banchina o il pontile dove si trova: stessa linea, stesso angolo, posti uno
+                      accanto all&apos;altro senza spazi, in ordine di codice. I posti di misure diverse si allineano sulla prua (lato acqua), sul lato del
                       pontile o al centro, come scegli accanto.
                     </p>
                   </div>

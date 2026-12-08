@@ -63,6 +63,9 @@ export interface ManagerCategory {
   name: string;
   /** «II (8,00 × 2,90 m)» */
   label: string;
+  /** Misure della categoria: scegliendola, lunghezza e larghezza del posto le prendono. */
+  maxLengthCm: number;
+  maxBeamCm: number;
 }
 
 /** Una struttura della scheda: una banchina, un pontile o i posti della darsena non ancora divisi in strutture. */

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { CheckboxField, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { STATE_LABEL } from "@/lib/berth-states";
 import { contractNumberLabel } from "@/lib/contract-numbers";
@@ -14,6 +15,9 @@ import type { ManagerBerth, ManagerCategory } from "./types";
 /** Dati di un posto nella colonna a destra della scheda del pontile: chi lo occupa oggi, misure, categoria, stato e note. */
 export function BerthEditor({ berth, categories }: { berth: ManagerBerth; categories: ManagerCategory[] }) {
   const o = berth.occupant;
+  // Scegliendo una categoria lunghezza e larghezza prendono le sue misure (si possono correggere prima di salvare).
+  const [lengthText, setLengthText] = useState(metersInput(berth.lengthCm));
+  const [beamText, setBeamText] = useState(metersInput(berth.beamCm));
   return (
     <div className="space-y-4">
       <div className={`rounded-md border px-3 py-2.5 text-sm ${STATE_CELL[berth.state]}`}>
@@ -74,10 +78,17 @@ export function BerthEditor({ berth, categories }: { berth: ManagerBerth; catego
           defaultValue={berth.categoryId ?? ""}
           placeholder="Nessuna"
           options={categories.map((c) => ({ value: c.id, label: c.label }))}
+          onChange={(e) => {
+            const c = categories.find((x) => x.id === e.target.value);
+            if (!c) return;
+            setLengthText(metersInput(c.maxLengthCm));
+            setBeamText(metersInput(c.maxBeamCm));
+          }}
+          hint="Cambiandola, lunghezza e larghezza prendono le sue misure: puoi correggerle prima di salvare."
         />
         <div className="grid grid-cols-2 gap-3">
-          <Field name="lengthCm" label="Lunghezza (m)" defaultValue={metersInput(berth.lengthCm)} inputMode="decimal" required />
-          <Field name="beamCm" label="Larghezza (m)" defaultValue={metersInput(berth.beamCm)} inputMode="decimal" required />
+          <Field name="lengthCm" label="Lunghezza (m)" value={lengthText} onChange={(e) => setLengthText(e.target.value)} inputMode="decimal" required />
+          <Field name="beamCm" label="Larghezza (m)" value={beamText} onChange={(e) => setBeamText(e.target.value)} inputMode="decimal" required />
           <Field name="draftCm" label="Fondale (m)" defaultValue={metersInput(berth.draftCm)} inputMode="decimal" />
           <SelectField
             name="side"

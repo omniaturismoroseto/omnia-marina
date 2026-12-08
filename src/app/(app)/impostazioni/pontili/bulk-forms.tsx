@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckboxField, Field, Form, FormMessage, SelectField, Submit } from "@/components/form";
+import { useState } from "react";
+import { Field, Form, FormMessage, SelectField, Submit } from "@/components/form";
 import { deleteBerths, makeBerthSection, moveToSectionAction, renameBerths, setBerthModuleAction, updateBerths } from "@/server/settings-actions";
 import { Notice } from "@/components/ui";
 import { metersInput } from "@/lib/format";
@@ -44,6 +45,15 @@ export function BulkEditForm({ pierId, berths, categories }: { pierId: string; b
   const water = common(berths, (b) => b.hasWater);
   const power = common(berths, (b) => b.hasPower);
   const yesNo = (v: boolean | undefined) => (v === undefined ? "" : v ? "si" : "no");
+  // Scegliendo una categoria lunghezza e larghezza prendono le sue misure (si possono correggere prima di applicare).
+  const [lengthText, setLengthText] = useState(length === undefined ? "" : metersInput(length));
+  const [beamText, setBeamText] = useState(beam === undefined ? "" : metersInput(beam));
+  function onCategory(id: string) {
+    const c = categories.find((x) => x.id === id);
+    if (!c) return;
+    setLengthText(metersInput(c.maxLengthCm));
+    setBeamText(metersInput(c.maxBeamCm));
+  }
   return (
     <Form action={updateBerths} className="space-y-4">
       <Hidden pierId={pierId} berths={berths} />
@@ -51,8 +61,15 @@ export function BulkEditForm({ pierId, berths, categories }: { pierId: string; b
         I campi mostrano i valori che i posti scelti hanno in comune; dove sono diversi c&apos;è «{KEEP}» o il campo è vuoto e ogni posto
         resta com&apos;è.
       </p>
-      <SelectField name="categoryId" label="Categoria" placeholder={KEEP} defaultValue={categoryId ?? ""} options={categories.map((c) => ({ value: c.id, label: c.label }))} />
-      <CheckboxField name="categorySizes" label="Con lunghezza e larghezza della categoria" hint="Al posto delle misure scritte qui sotto." />
+      <SelectField
+        name="categoryId"
+        label="Categoria"
+        placeholder={KEEP}
+        defaultValue={categoryId ?? ""}
+        options={categories.map((c) => ({ value: c.id, label: c.label }))}
+        onChange={(e) => onCategory(e.target.value)}
+        hint="Cambiando categoria, lunghezza e larghezza qui sotto prendono le sue misure: puoi correggerle prima di applicare."
+      />
       <SelectField
         name="status"
         label="Stato"
@@ -65,8 +82,8 @@ export function BulkEditForm({ pierId, berths, categories }: { pierId: string; b
         ]}
       />
       <div className="grid grid-cols-2 gap-3">
-        <Field name="lengthCm" label="Lunghezza (m)" inputMode="decimal" placeholder={KEEP} defaultValue={length === undefined ? "" : metersInput(length)} />
-        <Field name="beamCm" label="Larghezza (m)" inputMode="decimal" placeholder={KEEP} defaultValue={beam === undefined ? "" : metersInput(beam)} />
+        <Field name="lengthCm" label="Lunghezza (m)" inputMode="decimal" placeholder={KEEP} value={lengthText} onChange={(e) => setLengthText(e.target.value)} />
+        <Field name="beamCm" label="Larghezza (m)" inputMode="decimal" placeholder={KEEP} value={beamText} onChange={(e) => setBeamText(e.target.value)} />
         <Field name="draftCm" label="Fondale (m)" inputMode="decimal" placeholder={KEEP} defaultValue={draft == null ? "" : metersInput(draft)} />
         <span />
         <SelectField name="hasWater" label="Acqua" placeholder={KEEP} defaultValue={yesNo(water)} options={YES_NO} />
