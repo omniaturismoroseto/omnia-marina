@@ -74,6 +74,8 @@ export async function loadPlanEditor(marinaId: string) {
     bx: unit.trace?.b.x ?? null,
     by: unit.trace?.b.y ?? null,
     widthM: unit.trace?.widthM ?? null,
+    // Linea della darsena per una banchina o un pontile senza linea propria (verso delle barche nello schema).
+    refTrace: unit.refTrace ? { a: unit.refTrace.a, b: unit.refTrace.b } : null,
   }));
   const editorBerths = units.flatMap((unit) => {
     const positions = unitPositions(unit.berths);

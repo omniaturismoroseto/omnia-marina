@@ -31,7 +31,7 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
-/** Come stanno le barche rispetto al pontile: «punta» = perpendicolari, con la poppa verso il pontile; «inglese» = di fianco, una dietro l'altra. */
+/** Come stanno le barche rispetto al pontile: «punta» = perpendicolari, con la prua verso il pontile; «inglese» = di fianco, una dietro l'altra. */
 export type Mooring = "punta" | "inglese";
 
 export const MOORING_LABEL: Record<Mooring, string> = { punta: "di prua", inglese: "all'inglese" };

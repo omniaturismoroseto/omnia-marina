@@ -173,6 +173,7 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
           id: unit.id,
           name: unit.pierName,
           trace: unit.trace,
+          refTrace: unit.refTrace,
           berths: unit.berths.flatMap((b) =>
             b.x !== null && b.y !== null
               ? [
@@ -197,7 +198,7 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
         if (b.x === null || b.y === null) return [];
         const a = ((b.angle ?? 0) * Math.PI) / 180;
         const stern = drawing.stern.get(b.id) ?? 1;
-        // Dalla poppa verso la prua, 2 m oltre la fine del posto.
+        // Dal pontile verso l'acqua, 2 m oltre la fine del posto.
         const reach = (b.lengthCm / 200 + 2) * scale!;
         return [
           {

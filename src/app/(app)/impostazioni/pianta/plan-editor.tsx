@@ -27,6 +27,7 @@ import { assignModules } from "@/lib/plan-modules";
 import { MAX_BERTHS_PER_SIDE, planBerths } from "@/lib/plan-analysis";
 import { createFromProposals, savePlanLayout } from "@/server/plan-actions";
 import { makeBerthSection } from "@/server/settings-actions";
+import { useLeaveGuard } from "@/components/use-leave-guard";
 
 export interface EditorBerth {
   id: string;
@@ -69,6 +70,8 @@ export function PlanEditor({
   zoomTo,
   highlightIds,
   onSelectionChange,
+  selectRequest,
+  onDirtyChange,
 }: {
   imageUrl: string;
   // Base disegnata (stessa inquadratura della foto): si può mettere sotto i posti al posto della foto.
@@ -84,6 +87,7 @@ export function PlanEditor({
     bx?: number | null;
     by?: number | null;
     widthM?: number | null;
+    refTrace?: { a: Point; b: Point } | null;
   }[];
   initialBerths: EditorBerth[];
   /** Pontile o tratto da proporre subito (da «Apri nella pianta» in Pontili e posti). */
@@ -100,6 +104,10 @@ export function PlanEditor({
   highlightIds?: string[];
   /** I posti scelti sulla mappa (il posto toccato e ciò che si sposta con lui, o i posti scelti uno per uno), per mostrarli altrove. */
   onSelectionChange?: (ids: string[]) => void;
+  /** Posti da scegliere sulla mappa perché la scelta è cambiata fuori (es. tolti dalla scheda): a ogni nuovo `seq` diventano i «posti scelti». */
+  selectRequest?: { ids: string[]; seq: number };
+  /** Modifiche non salvate sì/no, per chiedere conferma prima di chiudere l'editor da fuori. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   // I moduli mancanti si riconoscono all'apertura dalle posizioni salvate, poi restano fissi (si salvano con la pianta).
   const [berths, setBerthsState] = useState(() => withModules(initialBerths, initialPxPerMeter, width));
@@ -280,6 +288,20 @@ export function PlanEditor({
     }
     onSelectionRef.current?.(selectionKey ? selectionKey.split(",") : []);
   }, [selectionKey]);
+  // Scelta cambiata fuori dalla mappa: i posti indicati diventano i «posti scelti» (nessuno = niente scelto).
+  const [seenRequest, setSeenRequest] = useState(selectRequest?.seq ?? 0);
+  if (selectRequest && selectRequest.seq !== seenRequest) {
+    setSeenRequest(selectRequest.seq);
+    const ids = selectRequest.ids.filter((id) => berths.some((b) => b.id === id));
+    if (ids.length === 0) {
+      setSelectedId(null);
+      setPicked(new Set());
+    } else {
+      setMoveMode("scelti");
+      setPicked(new Set(ids));
+      setSelectedId(berths.find((b) => ids.includes(b.id) && b.x !== null)?.id ?? ids[0]);
+    }
+  }
   const selectedPier = selected
     ? piers.find((p) => p.id === selected.pierId)
     : undefined;
@@ -295,6 +317,7 @@ export function PlanEditor({
         id: p.id,
         name: p.name,
         trace: traces[p.id] ?? savedTraces.current[p.id] ?? null,
+        refTrace: p.refTrace ?? null,
         berths: berths.flatMap((b) =>
           b.pierId === p.id && b.x !== null && b.y !== null
             ? [{ id: b.id, side: b.side, x: b.x, y: b.y, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm }]
@@ -327,13 +350,17 @@ export function PlanEditor({
     return { x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad };
   }, [zoomKey, initialBerths, initialPxPerMeter, piers, width]);
 
-  // Avviso se si chiude la pagina con modifiche non salvate.
+  // Con modifiche non salvate si chiede conferma prima di uscire (pagina chiusa o ricaricata, menu, linguette).
+  useLeaveGuard(dirty);
+  const onDirtyRef = useRef(onDirtyChange);
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    onDirtyRef.current = onDirtyChange;
+  });
+  useEffect(() => {
+    onDirtyRef.current?.(dirty);
   }, [dirty]);
+  // Chiuso l'editor non ci sono più modifiche in sospeso.
+  useEffect(() => () => onDirtyRef.current?.(false), []);
 
   function toImage(e: { clientX: number; clientY: number }): Point {
     const svg = svgRef.current;
@@ -866,7 +893,7 @@ export function PlanEditor({
     });
   }
 
-  // Scelta dell'ormeggio: di prua (perpendicolari, poppa al pontile) o all'inglese (di fianco, una barca dietro l'altra).
+  // Scelta dell'ormeggio: di prua (perpendicolari, prua al pontile) o all'inglese (di fianco, una barca dietro l'altra).
   const mooringPicker = (value: Mooring, onChange: (v: Mooring) => void, id: string) => (
     <div className="grid grid-cols-2 gap-1 rounded-md border border-line bg-white p-0.5 text-sm" role="group" aria-label="Ormeggio" id={id}>
       {(["punta", "inglese"] as const).map((v) => (

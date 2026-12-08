@@ -28,6 +28,8 @@ export interface PlanUnit<B> {
   name: string;
   pierName: string;
   trace: UnitTrace | null;
+  /** Per una banchina o un pontile senza linea propria: la linea della darsena, che dice da che parte sta il pontile. */
+  refTrace: UnitTrace | null;
   berths: B[];
 }
 
@@ -60,12 +62,13 @@ export function planUnits<B extends { pierId: string; sectionId: string | null }
         name: `${pier.name} · ${s.label}`,
         pierName: pier.name,
         trace: s.trace,
+        refTrace: s.trace ? null : pier.trace,
         berths: own.filter((b) => b.sectionId === s.id),
       });
     }
     const loose = own.filter((b) => !b.sectionId || !sectionIds.has(b.sectionId));
     if (pier.sections.length === 0 || loose.length > 0 || pier.trace) {
-      units.push({ id: pier.id, pierId: pier.id, name: pier.name, pierName: pier.name, trace: pier.trace, berths: loose });
+      units.push({ id: pier.id, pierId: pier.id, name: pier.name, pierName: pier.name, trace: pier.trace, refTrace: null, berths: loose });
     }
   }
   return units;

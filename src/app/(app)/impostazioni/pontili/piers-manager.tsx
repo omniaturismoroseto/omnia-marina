@@ -12,6 +12,7 @@ import { Drawer } from "./drawer";
 import { PierDetail, type PierTab } from "./pier-detail";
 import { stateCounts } from "./states";
 import type { ManagerBerth, ManagerCategory, ManagerPier, ManagerUnit } from "./types";
+import { confirmLeave } from "@/components/use-leave-guard";
 
 /**
  * Pontili e posti: a sinistra l'elenco dei pontili (con occupazione di oggi e ordine da trascinare), a destra la scheda del pontile
@@ -58,6 +59,8 @@ export function PiersManager({
   const [pickedFromMap, setPickedFromMap] = useState(false);
   // La mappa della darsena sotto la scheda: chiusa finché non si apre (con «Mostra sulla mappa» o «Sulla mappa»).
   const [mapOpen, setMapOpen] = useState(false);
+  // Modifiche alla mappa non ancora salvate: chiudendo la mappa (o passando a «Darsena») si chiede conferma.
+  const [mapDirty, setMapDirty] = useState(false);
 
   // Quando la pagina si aggiorna (pontili aggiunti, uniti, eliminati) l'ordine riparte da quello salvato.
   const serverOrder = initialPiers.map((p) => p.id).join(",");
@@ -174,9 +177,12 @@ export function PiersManager({
     // La mappa sta sotto la scheda: ci si arriva scorrendo.
     requestAnimationFrame(() => document.getElementById("darsena-mappa")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
+  // Se i posti scelti vengono dalla mappa, cambiarli nella scheda (es. toglierne qualcuno) cambia anche la scelta sulla mappa.
+  const [selectRequest, setSelectRequest] = useState<{ ids: string[]; seq: number }>({ ids: [], seq: 0 });
   function onCardPicked(ids: string[]) {
     setPickedIds(ids);
-    setPickedFromMap(false);
+    if (pickedFromMap && mapOpen) setSelectRequest((r) => ({ ids, seq: r.seq + 1 }));
+    else setPickedFromMap(false);
   }
 
   return (
@@ -293,7 +299,7 @@ export function PiersManager({
               hasPlan={hasPlan}
               moduleNames={moduleNames}
               tab={tab}
-              onTab={setTab}
+              onTab={(next) => (next === "posti" || confirmLeave(mapOpen && mapDirty)) && setTab(next)}
               onShowMap={editor ? showMap : undefined}
               picked={pickedIds}
               onPickedChange={onCardPicked}
@@ -322,7 +328,7 @@ export function PiersManager({
                       : "Tocca i posti per sceglierli; sposta, ruota e allinea, poi «Salva la pianta»."
                     : "Dove stanno i posti di questa darsena: spostali, ruotali e allineali."}
                 </span>
-                <button type="button" className="btn btn-secondary btn-sm ml-auto" onClick={() => (mapOpen ? setMapOpen(false) : showMap(null))}>
+                <button type="button" className="btn btn-secondary btn-sm ml-auto" onClick={() => (mapOpen ? confirmLeave(mapDirty) && setMapOpen(false) : showMap(null))}>
                   {mapOpen ? "Chiudi la mappa" : "Mostra sulla mappa"}
                 </button>
               </div>
@@ -335,6 +341,8 @@ export function PiersManager({
                     zoomTo={zoomTo}
                     highlightIds={highlightIds}
                     onSelectionChange={onMapSelection}
+                    selectRequest={selectRequest}
+                    onDirtyChange={setMapDirty}
                   />
                 </div>
               )}
