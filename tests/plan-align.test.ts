@@ -31,6 +31,35 @@ describe("allinea in fila", () => {
     expect(at.S1.x).toBeCloseTo(at.D1.x, 0);
   });
 
+  it("posti di misure diverse: allineati sulla prua, sul lato del pontile o al centro", () => {
+    // Pontile sopra la fila (y = -80): un posto da 14 m (140 px) tra due da 10 m, tutti col centro a y = 0.
+    const long = { ...b("P2", 50, 0), lengthCm: 1400 };
+    const row = [b("P1", 0, 0), long, b("P3", 100, 0)];
+    const line = { a: { x: -50, y: -80 }, b: { x: 200, y: -80 } };
+    const end = (out: { id: string; y: number }[], id: string, sign: number) => {
+      const p = out.find((o) => o.id === id)!;
+      return p.y + sign * (id === "P2" ? 70 : 50);
+    };
+    // Sulla prua: le estremità lontane dal pontile (in basso) in linea.
+    const prua = alignRows(row, 10, "prua", line);
+    expect(end(prua, "P2", 1)).toBeCloseTo(end(prua, "P1", 1), 0);
+    expect(end(prua, "P3", 1)).toBeCloseTo(end(prua, "P1", 1), 0);
+    // Sul lato del pontile: le estremità verso il pontile (in alto) in linea.
+    const pier = alignRows(row, 10, "pontile", line);
+    expect(end(pier, "P2", -1)).toBeCloseTo(end(pier, "P1", -1), 0);
+    // Al centro: centri in linea.
+    const mid = alignRows(row, 10, "centro", line);
+    expect(mid.find((o) => o.id === "P2")!.y).toBeCloseTo(mid.find((o) => o.id === "P1")!.y, 0);
+  });
+
+  it("due file senza linea: il pontile sta tra le due file", () => {
+    const row = [b("S1", 0, 0), { ...b("S2", 50, 0), lengthCm: 1400 }, b("D1", 0, 160), { ...b("D2", 50, 160), lengthCm: 1400 }];
+    const out = Object.fromEntries(alignRows(row, 10, "prua").map((p) => [p.id, p]));
+    // Fila in alto: prua verso l'alto (lontano dall'altra fila); fila in basso: verso il basso.
+    expect(out.S2.y - 70).toBeCloseTo(out.S1.y - 50, 0);
+    expect(out.D2.y + 70).toBeCloseTo(out.D1.y + 50, 0);
+  });
+
   it("con meno di due posti non fa niente", () => {
     expect(alignRows([b("A1", 0, 0)], 10)).toEqual([]);
   });
