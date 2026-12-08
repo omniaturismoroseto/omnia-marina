@@ -207,80 +207,78 @@ export function PiersManager({
       </div>
 
       {/* Con la mappa aperta la scheda usa tutta la larghezza dello schermo (data-wide, vedi il layout) e l'elenco si nasconde. */}
-      <div data-wide={wide ? "" : undefined} className={`grid grid-cols-1 items-start gap-4 ${wide ? "" : "lg:grid-cols-[17rem_minmax(0,1fr)]"}`}>
-        <aside className={wide ? "hidden" : showDetail ? "max-lg:hidden" : ""} aria-label="Darsene">
-          <div className="card overflow-hidden">
-            <div className="border-b border-line-soft bg-paper px-4 py-3">
-              <p className="flex flex-wrap justify-between gap-2 text-sm text-muted">
-                <span>
-                  <b className="text-ink">Totale porto</b> · {total.total} posti
-                </span>
-                <span>
-                  <b className="text-ink tabular-nums">{total.busy}</b> {total.busy === 1 ? "occupato" : "occupati"} · <b className="text-ink tabular-nums">{total.free}</b>{" "}
-                  {total.free === 1 ? "libero" : "liberi"}
-                </span>
-              </p>
-              <OccupancyBar c={total} />
-              <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-muted">
-                <Key className="bg-sea">Occupati</Key>
-                <Key className="bg-ok/45">Liberi</Key>
-                <Key className="bg-line">Non disponibili</Key>
-              </p>
-            </div>
-            {piers.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-muted">Nessuna darsena: comincia da «Nuova darsena».</p>
-            ) : (
-              <ul onPointerMove={onHandleMove} onPointerUp={onHandleUp} onPointerCancel={onHandleUp}>
-                {piers.map((p) => {
-                  const c = stateCounts(berths.filter((b) => b.pierId === p.id));
-                  const on = current?.id === p.id;
-                  return (
-                    <li
-                      key={p.id}
-                      data-pier-row={p.id}
-                      className={`relative flex items-stretch border-b border-line-soft last:border-b-0 ${on ? "bg-sea-soft" : "bg-card hover:bg-white"} ${
-                        dragging === p.id ? "opacity-60 shadow-lg" : ""
-                      }`}
-                    >
-                      {on && <span className="absolute inset-y-2 left-0 w-[3px] rounded bg-sea" aria-hidden="true" />}
-                      <span
-                        className="flex w-8 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted"
-                        onPointerDown={(e) => onHandleDown(e, p.id)}
-                        title="Trascina per cambiare l'ordine"
-                        aria-hidden="true"
-                      >
-                        <GripVertical size={18} />
-                      </span>
-                      <button type="button" className="min-w-0 flex-1 py-3 pr-3 text-left" onClick={() => open(p.id)} aria-current={on ? "true" : undefined}>
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="truncate font-semibold text-ink">{p.name}</span>
-                          <span className="text-sm text-faint">{p.code}</span>
-                          <span className={`badge ml-auto ${p.baseRate ? "bg-line-soft text-muted" : "bg-sea-soft text-sea-dark"}`}>{p.baseRate ? "Base" : "Propri"}</span>
-                        </span>
-                        <OccupancyBar c={c} />
-                        <span className="mt-1 flex justify-between gap-2 text-xs text-muted tabular-nums">
-                          <span>
-                            {c.total} {c.total === 1 ? "posto" : "posti"}
-                            {p.sections.length > 0 ? ` · ${p.sections.length} ${p.sections.length === 1 ? "struttura" : "banchine e pontili"}` : ""}
-                          </span>
-                          <span>
-                            {c.busy} occ. · {c.free} liberi{c.stopped ? ` · ${c.stopped} n.d.` : ""}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+      {/* Darsene in una fascia in alto (schede affiancate): la scheda della darsena sotto usa tutta la larghezza.
+          Con la mappa aperta la scheda usa tutta la larghezza dello schermo (data-wide, vedi il layout) e la fascia si nasconde. */}
+      <div data-wide={wide ? "" : undefined} className="grid grid-cols-1 items-start gap-4">
+        <section className={wide ? "hidden" : showDetail ? "max-lg:hidden" : ""} aria-label="Darsene">
+          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-sm text-muted">
+            <span>
+              <b className="text-ink">Totale porto</b> · {total.total} posti · <b className="text-ink tabular-nums">{total.busy}</b>{" "}
+              {total.busy === 1 ? "occupato" : "occupati"} · <b className="text-ink tabular-nums">{total.free}</b> {total.free === 1 ? "libero" : "liberi"}
+            </span>
+            <span className="flex flex-wrap gap-x-3 text-xs">
+              <Key className="bg-sea">Occupati</Key>
+              <Key className="bg-ok/45">Liberi</Key>
+              <Key className="bg-line">Non disponibili</Key>
+            </span>
+            {piers.length > 1 && <span className="text-xs lg:ml-auto">Trascina ⠿ per cambiare l&apos;ordine: vale per mappa, elenchi e tariffe.</span>}
           </div>
-          {piers.length > 1 && <p className="mt-2 px-1 text-xs text-muted">Trascina ⠿ per cambiare l&apos;ordine: vale per mappa, elenchi e tariffe.</p>}
+          {piers.length === 0 ? (
+            <p className="card px-4 py-4 text-sm text-muted">Nessuna darsena: comincia da «Nuova darsena».</p>
+          ) : (
+            <ul
+              className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]"
+              onPointerMove={onHandleMove}
+              onPointerUp={onHandleUp}
+              onPointerCancel={onHandleUp}
+            >
+              {piers.map((p) => {
+                const c = stateCounts(berths.filter((b) => b.pierId === p.id));
+                const on = current?.id === p.id;
+                return (
+                  <li
+                    key={p.id}
+                    data-pier-row={p.id}
+                    className={`relative flex items-stretch overflow-hidden rounded-xl border ${on ? "border-sea bg-sea-soft" : "border-line bg-card hover:bg-white"} ${
+                      dragging === p.id ? "opacity-60 shadow-lg" : ""
+                    }`}
+                  >
+                    <span
+                      className="flex w-7 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted"
+                      onPointerDown={(e) => onHandleDown(e, p.id)}
+                      title="Trascina per cambiare l'ordine"
+                      aria-hidden="true"
+                    >
+                      <GripVertical size={16} />
+                    </span>
+                    <button type="button" className="min-w-0 flex-1 py-2 pr-3 text-left" onClick={() => open(p.id)} aria-current={on ? "true" : undefined}>
+                      <span className="flex items-baseline gap-1.5">
+                        <span className="truncate font-semibold text-ink">{p.name}</span>
+                        <span className="text-sm text-faint">{p.code}</span>
+                        <span className={`badge ml-auto ${p.baseRate ? "bg-line-soft text-muted" : "bg-white text-sea-dark"}`}>{p.baseRate ? "Base" : "Propri"}</span>
+                      </span>
+                      <OccupancyBar c={c} />
+                      <span className="mt-1 flex justify-between gap-2 text-xs text-muted tabular-nums">
+                        <span>
+                          {c.total} {c.total === 1 ? "posto" : "posti"}
+                          {p.sections.length > 0 ? ` · ${p.sections.length} ${p.sections.length === 1 ? "struttura" : "strutture"}` : ""}
+                        </span>
+                        <span>
+                          {c.busy} occ. · {c.free} lib.{c.stopped ? ` · ${c.stopped} n.d.` : ""}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           {orderError && (
             <p className="mt-2 px-1 text-sm text-bad" role="alert">
               {orderError}
             </p>
           )}
-        </aside>
+        </section>
 
         <div className={showDetail ? "" : "max-lg:hidden"}>
           {current ? (
