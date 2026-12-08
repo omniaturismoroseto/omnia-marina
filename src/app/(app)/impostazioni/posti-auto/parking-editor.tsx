@@ -551,7 +551,7 @@ export function ParkingEditor({ map, imageUrl, initial }: { map: PlanMapData; im
           )}
           <p className="hint">
             «Metti in fila»: scegli i posti auto, poi clicca inizio e fine della fila; si dispongono uno accanto all&apos;altro in ordine di codice,
-            alla loro misura. «Allinea in fila» raddrizza i posti scelti dove sono: stessa linea, stesso angolo, stessa distanza. «Posa sulla
+            alla loro misura. «Allinea in fila» raddrizza i posti scelti dove sono: stessa linea, stesso angolo, uno accanto all&apos;altro senza spazi. «Posa sulla
             mappa»: un clic per posto.
           </p>
         </section>

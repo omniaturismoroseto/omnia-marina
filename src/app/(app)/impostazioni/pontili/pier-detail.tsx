@@ -333,9 +333,9 @@ export function PierDetail({
                     </button>
                   </div>
                   {selected.length === 1 ? (
-                    <BerthEditor key={selected[0].id} berth={selected[0]} categories={categories} />
+                    <BerthEditor key={`${selected[0].id}:${selected[0].lengthCm}x${selected[0].beamCm}:${selected[0].categoryId}`} berth={selected[0]} categories={categories} />
                   ) : (
-                    <BulkEditForm key={selected.map((b) => b.id).join(",")} pierId={pier.id} berths={selected} categories={categories} />
+                    <BulkEditForm key={selected.map((b) => `${b.id}:${b.lengthCm}x${b.beamCm}:${b.categoryId}`).join(",")} pierId={pier.id} berths={selected} categories={categories} />
                   )}
                   <div className="border-t border-line-soft pt-3">
                     <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Altre azioni</p>

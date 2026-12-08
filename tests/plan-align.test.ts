@@ -17,9 +17,9 @@ describe("allinea in fila", () => {
     expect(at.R1.x).toBeLessThan(at.R2.x);
   });
 
-  it("posti accavallati si distanziano almeno della loro larghezza", () => {
+  it("i posti si mettono uno accanto all'altro, senza spazi né sovrapposti", () => {
     const out = alignRows([b("A1", 0, 0), b("A2", 10, 0), b("A3", 20, 0)], 10);
-    expect(out[1].x - out[0].x).toBeGreaterThanOrEqual(42);
+    expect(out[1].x - out[0].x).toBeCloseTo(40, 0);
   });
 
   it("due file una di fronte all'altra restano due file, allineate dalla stessa radice", () => {
@@ -58,6 +58,13 @@ describe("allinea in fila", () => {
     // Fila in alto: prua verso l'alto (lontano dall'altra fila); fila in basso: verso il basso.
     expect(out.S2.y - 70).toBeCloseTo(out.S1.y - 50, 0);
     expect(out.D2.y + 70).toBeCloseTo(out.D1.y + 50, 0);
+  });
+
+  it("posti distanziati si avvicinano fino a toccarsi, ognuno largo quanto è", () => {
+    // Larghezze 4, 5 e 4 m (40, 50, 40 px), prima con 30 px di spazio tra uno e l'altro.
+    const out = Object.fromEntries(alignRows([b("G1", 0, 0), { ...b("G2", 75, 0), beamCm: 500 }, b("G3", 150, 0)], 10).map((p) => [p.id, p]));
+    expect(out.G2.x - out.G1.x).toBeCloseTo(45, 0);
+    expect(out.G3.x - out.G2.x).toBeCloseTo(45, 0);
   });
 
   it("con meno di due posti non fa niente", () => {
