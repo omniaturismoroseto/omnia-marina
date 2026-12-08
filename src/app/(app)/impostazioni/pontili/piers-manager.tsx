@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { GripVertical, Plus, Search } from "@/components/icons";
 import { STATE_LABEL } from "@/lib/berth-states";
@@ -8,16 +8,15 @@ import { reorderPiers } from "@/server/settings-actions";
 import type { PlanEditorData } from "@/server/plan-editor";
 import { PierForm } from "../settings-forms";
 import { PlanEditor } from "../pianta/plan-editor";
-import { BerthPanel } from "./berth-panel";
 import { Drawer } from "./drawer";
-import { PierDetail } from "./pier-detail";
+import { PierDetail, type PierTab } from "./pier-detail";
 import { stateCounts } from "./states";
 import type { ManagerBerth, ManagerCategory, ManagerPier, ManagerUnit } from "./types";
 
 /**
  * Pontili e posti: a sinistra l'elenco dei pontili (con occupazione di oggi e ordine da trascinare), a destra la scheda del pontile
- * scelto; sul telefono una cosa per volta. In alto «Trova un posto» e «Nuovo pontile». Con «Mostra sulla mappa» sotto si apre
- * l'editor della pianta, inquadrato sul pontile (o sul tratto) e già pronto per le modifiche.
+ * scelto; sul telefono una cosa per volta. In alto «Trova un posto» e «Nuovo pontile». Nella linguetta «Sulla mappa» della scheda
+ * c'è l'editor della pianta, inquadrato sul pontile (o sul tratto), a tutta larghezza.
  */
 export function PiersManager({
   piers: initialPiers,
@@ -44,20 +43,19 @@ export function PiersManager({
   const [showDetail, setShowDetail] = useState(Boolean(initialPierId));
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<string | null>(null);
-  const [berthId, setBerthId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const drag = useRef<{ id: string } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  // Mappa aperta sotto la scheda: tutto il pontile (null) o una sua struttura (tratto).
-  // zoomPierId: il pontile su cui è inquadrata la mappa. Scegliendo un posto di un altro pontile sulla mappa la scheda passa a quel
-  // pontile ma la mappa resta dov'è; scegliendo un pontile dall'elenco la mappa lo inquadra.
-  const [map, setMap] = useState<{ open: boolean; unitId: string | null; zoomPierId: string | null }>({ open: false, unitId: null, zoomPierId: null });
-  // Posti scelti sulla mappa: nella scheda del pontile sono contornati.
-  const [mapPicked, setMapPicked] = useState<string[]>([]);
-  const mapRef = useRef<HTMLDivElement>(null);
-  // Posti scelti nella scheda: sulla mappa sono evidenziati.
+  // Linguetta aperta nella scheda del pontile; resta la stessa passando da un pontile all'altro.
+  const [tab, setTab] = useState<PierTab>("posti");
+  // Mappa: tutto il pontile (unitId null) o un suo tratto. zoomPierId: il pontile su cui è inquadrata. Scegliendo un posto di un
+  // altro pontile sulla mappa la scheda passa a quel pontile ma la mappa resta dov'è; scegliendo un pontile dall'elenco la mappa lo inquadra.
+  const [map, setMap] = useState<{ unitId: string | null; zoomPierId: string | null }>({ unitId: null, zoomPierId: null });
+  // Posti scelti nella scheda: sulla mappa sono evidenziati in giallo. I posti scelti sulla mappa diventano i posti scelti della
+  // scheda quando si torna su «Posti».
   const [pickedIds, setPickedIds] = useState<string[]>([]);
+  const [mapPicked, setMapPicked] = useState<string[]>([]);
 
   // Quando la pagina si aggiorna (pontili aggiunti, uniti, eliminati) l'ordine riparte da quello salvato.
   const serverOrder = initialPiers.map((p) => p.id).join(",");
@@ -75,9 +73,13 @@ export function PiersManager({
 
   function open(id: string) {
     setCurrentId(id);
-    setMap((m) => ({ ...m, unitId: null, zoomPierId: id }));
+    setMap({ unitId: null, zoomPierId: id });
     setShowDetail(true);
     setFound(null);
+    if (id !== currentId) {
+      setPickedIds([]);
+      setMapPicked([]);
+    }
     window.history.replaceState(null, "", `?pontile=${id}`);
   }
 
@@ -92,6 +94,8 @@ export function PiersManager({
     setCurrentId(hit.pierId);
     setShowDetail(true);
     setFound(hit.id);
+    setTab("posti");
+    setPickedIds([hit.id]);
   }
 
   // Ordine: si trascina la maniglia; al rilascio si salva.
@@ -142,6 +146,8 @@ export function PiersManager({
   // Posti scelti sulla mappa: se sono di un altro pontile, la scheda passa a quel pontile.
   function onMapSelection(ids: string[]) {
     setMapPicked(ids);
+    // Una scelta fatta sulla mappa prende il posto di quella della scheda (niente più giallo).
+    if (ids.length) setPickedIds([]);
     const pierId = ids.length ? berths.find((b) => b.id === ids[0])?.pierId : undefined;
     if (pierId && pierId !== currentId) {
       setCurrentId(pierId);
@@ -158,16 +164,19 @@ export function PiersManager({
         ? berths.filter((b) => b.pierId === current.id && (map.unitId === current.id ? !current.sections.some((sec) => sec.id === b.sectionId) : b.sectionId === map.unitId)).map((b) => b.id)
         : [];
   function showMap(unitId: string | null) {
-    setMap((m) => (m.open && m.unitId === unitId ? { open: false, unitId: null, zoomPierId: null } : { open: true, unitId, zoomPierId: current?.id ?? null }));
+    setMap({ unitId, zoomPierId: current?.id ?? null });
+    setMapPicked([]);
+    setTab("mappa");
   }
-  // Aprendo la mappa la si porta in vista.
-  useEffect(() => {
-    if (map.open) mapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [map.open, map.unitId]);
-
-  const openBerth = berthId ? berths.find((b) => b.id === berthId) : undefined;
-  const openBerthPier = openBerth ? byId.get(openBerth.pierId) : undefined;
-  const openBerthSection = openBerth && openBerthPier?.sections.find((s) => s.id === openBerth.sectionId);
+  function changeTab(next: PierTab) {
+    // Tornando dalla mappa, i posti scelti lì restano scelti nella scheda.
+    if (tab === "mappa" && next !== "mappa" && mapPicked.length) {
+      setPickedIds(mapPicked.filter((id) => berths.some((b) => b.id === id && b.pierId === current?.id)));
+      setMapPicked([]);
+    }
+    setTab(next);
+  }
+  const wide = tab === "mappa" && Boolean(editor);
 
   return (
     <>
@@ -197,8 +206,9 @@ export function PiersManager({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
-        <aside className={showDetail ? "max-lg:hidden" : ""} aria-label="Pontili e banchine">
+      {/* Con la mappa aperta la scheda usa tutta la larghezza dello schermo (data-wide, vedi il layout) e l'elenco si nasconde. */}
+      <div data-wide={wide ? "" : undefined} className={`grid grid-cols-1 items-start gap-4 ${wide ? "" : "lg:grid-cols-[17rem_minmax(0,1fr)]"}`}>
+        <aside className={wide ? "hidden" : showDetail ? "max-lg:hidden" : ""} aria-label="Pontili e banchine">
           <div className="card overflow-hidden">
             <div className="border-b border-line-soft bg-paper px-4 py-3">
               <p className="flex flex-wrap justify-between gap-2 text-sm text-muted">
@@ -283,60 +293,48 @@ export function PiersManager({
               existingCodes={existingCodes}
               hasPlan={hasPlan}
               moduleNames={moduleNames}
-              mapOpen={map.open && Boolean(editor)}
-              mapUnitId={map.unitId}
+              tab={tab}
+              onTab={changeTab}
               onShowMap={editor ? showMap : undefined}
+              picked={pickedIds}
               onPickedChange={setPickedIds}
-              mapPickedIds={map.open ? mapPicked : []}
               found={found && berths.find((b) => b.id === found)?.pierId === current.id ? found : null}
-              isFirst={piers[0]?.id === current.id}
-              isLast={piers[piers.length - 1]?.id === current.id}
               onBack={() => setShowDetail(false)}
-              onOpenBerth={setBerthId}
+              mapSlot={
+                editor && tab === "mappa" ? (
+                  <>
+                    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+                      {map.unitId && map.unitId !== current.id && (
+                        <span className="font-medium text-ink">Tratto {current.sections.find((sec) => sec.id === map.unitId)?.label} ·</span>
+                      )}
+                      <span>Sposta, ruota e disponi i posti qui; poi «Salva la pianta».</span>
+                      {highlightIds.length > 0 && (
+                        <span>
+                          <i className="inline-block h-2.5 w-3 rounded-sm bg-[#e8a317] align-middle" aria-hidden="true" /> In giallo{" "}
+                          {pickedIds.length > 0 ? "i posti scelti" : "il tratto"}.
+                        </span>
+                      )}
+                      <button type="button" className="btn btn-secondary btn-sm ml-auto" onClick={() => changeTab("posti")}>
+                        ← Torna ai posti
+                      </button>
+                    </div>
+                    <PlanEditor
+                      {...editor}
+                      key={editor.key}
+                      initialPierId={map.unitId ?? zoomTo.find((id) => editor.initialBerths.some((b) => b.pierId === id)) ?? current.id}
+                      zoomTo={zoomTo}
+                      highlightIds={highlightIds}
+                      onSelectionChange={onMapSelection}
+                    />
+                  </>
+                ) : null
+              }
             />
           ) : (
             <div className="card px-4 py-6 text-sm text-muted">Crea il primo pontile o banchina con «Nuovo pontile».</div>
           )}
         </div>
       </div>
-
-      {editor && current && map.open && (
-        // data-wide: come in Mappa del porto, l'editor usa tutta la larghezza dello schermo (vedi il layout).
-        <section ref={mapRef} data-wide className="card mt-4 scroll-mt-4 p-4" aria-label={`Mappa di ${current.name}`}>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-ink">
-              {current.name} sulla mappa
-              {map.unitId && map.unitId !== current.id && (
-                <span className="font-normal text-muted"> · tratto {current.sections.find((sec) => sec.id === map.unitId)?.label}</span>
-              )}
-            </h2>
-            <span className="text-sm text-muted">
-              Sposta, ruota e disponi i posti qui; poi «Salva la pianta».
-              {highlightIds.length > 0 && (
-                <>
-                  {" "}
-                  <i className="inline-block h-2.5 w-3 rounded-sm bg-[#e8a317] align-middle" aria-hidden="true" /> In giallo{" "}
-                  {pickedIds.length > 0 ? "i posti scelti" : "il tratto"}.
-                </>
-              )}
-            </span>
-            <button type="button" className="btn btn-secondary btn-sm ml-auto" onClick={() => setMap({ open: false, unitId: null, zoomPierId: null })}>
-              Chiudi la mappa
-            </button>
-          </div>
-          <PlanEditor {...editor} key={editor.key} initialPierId={map.unitId ?? zoomTo.find((id) => editor.initialBerths.some((b) => b.pierId === id)) ?? current.id} zoomTo={zoomTo} highlightIds={highlightIds} onSelectionChange={onMapSelection} />
-        </section>
-      )}
-
-      {openBerth && (
-        <BerthPanel
-          key={openBerth.id}
-          berth={openBerth}
-          where={`${openBerthPier?.name ?? ""}${openBerthSection ? ` · tratto ${openBerthSection.label}` : ""}`}
-          categories={categories}
-          onClose={() => setBerthId(null)}
-        />
-      )}
 
       {creating && (
         <Drawer title="Nuovo pontile o banchina" onClose={() => setCreating(false)}>

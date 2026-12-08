@@ -2,23 +2,24 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { SavedHistoryButtons } from "@/components/saved-history";
-import { ActionButton, Form, FormMessage, SelectField, Submit } from "@/components/form";
-import { Check, ChevronLeft, Ellipsis, Map as MapIcon, Pencil, Plus } from "@/components/icons";
+import { Form, FormMessage, SelectField, Submit } from "@/components/form";
+import { ChevronLeft, Ellipsis, Map as MapIcon, Pencil, Plus, X } from "@/components/icons";
 import { STATE_LABEL } from "@/lib/berth-states";
 import { compareCodes } from "@/lib/berth-codes";
 import { moduleCodes, stripModules } from "@/lib/pier-strip";
-import { deletePier, mergePierInto, movePier } from "@/server/settings-actions";
+import { deletePier, mergePierInto } from "@/server/settings-actions";
 import { PierForm } from "../settings-forms";
 import { AddBerthsPanel } from "./add-berths";
+import { BerthEditor } from "./berth-panel";
 import { BulkCodesForm, BulkDeleteForm, BulkEditForm, BulkModuleForm, BulkSectionForm, pickedSummary } from "./bulk-forms";
 import { Drawer } from "./drawer";
 import { STATE_CELL, STATE_ORDER, stateCounts } from "./states";
 import { moduleKey, type ManagerBerth, type ManagerCategory, type ManagerPier, type ManagerUnit } from "./types";
 import { ArrangeForm, DissolveSectionButton, ModuleNameForm, NumberingForm, RenameSectionForm, SplitSectionForm } from "./unit-tools";
 
-type Bulk = "edit" | "codes" | "numbers" | "module" | "section" | "delete";
+type Bulk = "codes" | "numbers" | "module" | "section" | "delete";
 type UnitAction = "arrange" | "rename" | "split" | "dissolve";
 
 const unitKey = (u: ManagerUnit) => u.sectionId ?? "pontile";
@@ -38,7 +39,19 @@ function nextNumber(prefix: string, codes: string[]): number {
   return numbers.length ? Math.max(...numbers) + 1 : 1;
 }
 
-/** Scheda di un pontile: riepilogo, comandi, posti per tratto colorati con lo stato di oggi, scelta di più posti. */
+export type PierTab = "posti" | "mappa" | "pontile";
+
+const TABS: { id: PierTab; label: string }[] = [
+  { id: "posti", label: "Posti" },
+  { id: "mappa", label: "Sulla mappa" },
+  { id: "pontile", label: "Pontile" },
+];
+
+/**
+ * Scheda di un pontile in tre linguette: «Posti» (i posti come in porto; si tocca un posto e a destra si modifica, se ne
+ * toccano altri e si modificano insieme), «Sulla mappa» (l'editor della pianta inquadrato sul pontile) e «Pontile» (nome,
+ * sigla, prezzi, disposizione, unione ed eliminazione). Tratti e moduli compaiono solo nei pontili che li usano.
+ */
 export function PierDetail({
   pier,
   units,
@@ -47,16 +60,14 @@ export function PierDetail({
   existingCodes,
   hasPlan,
   moduleNames,
-  mapOpen,
-  mapUnitId,
+  tab,
+  onTab,
+  mapSlot,
   onShowMap,
+  picked: pickedIds,
   onPickedChange,
-  mapPickedIds = [],
   found,
-  isFirst,
-  isLast,
   onBack,
-  onOpenBerth,
 }: {
   pier: ManagerPier;
   units: ManagerUnit[];
@@ -66,56 +77,34 @@ export function PierDetail({
   hasPlan: boolean;
   /** Nomi dei moduli, per moduleKey(pontile, tratto, modulo). */
   moduleNames: Record<string, string>;
-  /** Mappa aperta sotto la scheda, sul pontile intero (mapUnitId null) o su un tratto. */
-  mapOpen: boolean;
-  mapUnitId: string | null;
-  /** Apre o chiude la mappa sotto la scheda; manca senza pianta. */
+  tab: PierTab;
+  onTab: (tab: PierTab) => void;
+  /** L'editor della pianta, mostrato nella linguetta «Sulla mappa»; null senza pianta. */
+  mapSlot: ReactNode;
+  /** Apre «Sulla mappa» inquadrata sul pontile (null) o su un tratto; manca senza pianta. */
   onShowMap?: (unitId: string | null) => void;
-  /** I posti scelti con «Scegli più posti», per evidenziarli sulla mappa aperta sotto. */
-  onPickedChange?: (ids: string[]) => void;
-  /** Posti scelti sulla mappa aperta sotto: nella striscia sono contornati in arancio, come sulla mappa. */
-  mapPickedIds?: string[];
+  /** Posti scelti (restano scelti passando alla mappa e tornando). */
+  picked: string[];
+  onPickedChange: (ids: string[]) => void;
   /** Posto trovato con «Trova un posto»: si evidenzia. */
   found: string | null;
-  isFirst: boolean;
-  isLast: boolean;
   onBack: () => void;
-  onOpenBerth: (id: string) => void;
 }) {
   const all = useMemo(() => units.flatMap((u) => u.berths).sort((a, b) => compareCodes(a.code, b.code)), [units]);
-  const [selecting, setSelecting] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const picked = useMemo(() => new Set(pickedIds), [pickedIds]);
   const [lastPick, setLastPick] = useState<string | null>(null);
   const [bulk, setBulk] = useState<Bulk | null>(null);
-  const [menu, setMenu] = useState(false);
-  const [dialog, setDialog] = useState<"rename" | "merge" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [add, setAdd] = useState<{ sectionId: string | null } | null>(null);
   const [unitAction, setUnitAction] = useState<{ key: string; action: UnitAction } | null>(null);
-  const [range, setRange] = useState({ from: "", to: "" });
-  const menuRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLElement>(null);
 
   const selected = all.filter((b) => picked.has(b.id));
-  // Codici dei posti di questo pontile scelti sulla mappa aperta sotto.
-  const mapCodes = all.filter((b) => mapPickedIds.includes(b.id)).map((b) => b.code);
   const c = stateCounts(all);
   const multi = units.some((u) => u.sectionId);
   const byCategory = categories.map((cat) => ({ cat, n: all.filter((b) => b.categoryId === cat.id).length })).filter((x) => x.n > 0);
-  const without = all.filter((b) => !b.categoryId || !categories.some((cat) => cat.id === b.categoryId)).length;
   const codes = useMemo(() => [...existingCodes], [existingCodes]);
-
-  // I posti scelti si vedono evidenziati anche sulla mappa aperta sotto la scheda.
-  useEffect(() => {
-    onPickedChange?.([...picked]);
-  }, [picked, onPickedChange]);
-
-  // Chiude il menu toccando fuori.
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: globalThis.MouseEvent) => menuRef.current && !menuRef.current.contains(e.target as Node) && setMenu(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menu]);
+  const sameUnit = units.find((u) => selected.length > 0 && selected.every((b) => u.berths.some((x) => x.id === b.id)));
 
   // Il posto trovato si porta in vista.
   useEffect(() => {
@@ -123,340 +112,331 @@ export function PierDetail({
     document.querySelector(`[data-berth="${found}"]`)?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
   }, [found]);
 
-  function endSelection() {
-    setSelecting(false);
-    setPicked(new Set());
+  const setPicked = (ids: Iterable<string>) => onPickedChange([...new Set(ids)]);
+  const clearPicked = () => {
+    setPicked([]);
     setBulk(null);
-  }
-
-  function pickMany(list: ManagerBerth[]) {
-    setPicked((prev) => new Set([...prev, ...list.map((b) => b.id)]));
-  }
+  };
+  const pickMany = (list: ManagerBerth[]) => setPicked([...pickedIds, ...list.map((b) => b.id)]);
 
   function onBerth(e: MouseEvent, b: ManagerBerth) {
-    if (!selecting) return onOpenBerth(b.id);
     if (e.shiftKey && lastPick) {
       const i = all.findIndex((x) => x.id === lastPick);
       const j = all.findIndex((x) => x.id === b.id);
       pickMany(all.slice(Math.min(i, j), Math.max(i, j) + 1));
     } else {
-      setPicked((prev) => {
-        const next = new Set(prev);
-        if (next.has(b.id)) next.delete(b.id);
-        else next.add(b.id);
-        return next;
-      });
+      setPicked(picked.has(b.id) ? pickedIds.filter((id) => id !== b.id) : [...pickedIds, b.id]);
     }
     setLastPick(b.id);
   }
 
-  function pickRange() {
-    const from = range.from.trim().toUpperCase();
-    const to = range.to.trim().toUpperCase();
-    const i = all.findIndex((b) => b.code.toUpperCase() === from);
-    const j = all.findIndex((b) => b.code.toUpperCase() === to);
-    if (i >= 0 && j >= 0) pickMany(all.slice(Math.min(i, j), Math.max(i, j) + 1));
-  }
-
-  const linkBtn = "btn btn-secondary btn-sm";
+  const action = "block w-full rounded-md px-2 py-2 text-left text-sm text-sea-dark hover:bg-sea-soft/60";
 
   return (
     <section className="card min-w-0" aria-label={pier.name}>
       {/* Intestazione */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-3">
         <button type="button" className="btn btn-ghost btn-sm -ml-2 lg:hidden" onClick={onBack}>
           <ChevronLeft size={18} aria-hidden="true" /> Pontili
         </button>
-        <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-ink">
+        <h2 className="flex flex-wrap items-baseline gap-2 text-lg font-semibold text-ink">
           {pier.name} <span className="text-[15px] font-medium text-faint">{pier.code}</span>
-          <Link href={`/tariffe?pontile=${pier.id}`} title="Tariffa del pontile" className={`badge no-underline ${pier.baseRate ? "bg-line-soft text-muted" : "bg-sea-soft text-sea-dark"}`}>
-            {pier.baseRate ? "Tariffa base" : "Prezzi propri"}
-          </Link>
         </h2>
-        <div className="relative ml-auto flex flex-wrap items-center gap-2" ref={menuRef}>
+        <span className="text-sm text-muted">
+          {c.total} {c.total === 1 ? "posto" : "posti"} · {c.busy} {c.busy === 1 ? "occupato" : "occupati"} · {c.free} {c.free === 1 ? "libero" : "liberi"}
+          {c.stopped ? ` · ${c.stopped} non disponibili` : ""} · {pier.baseRate ? "tariffa base" : "prezzi propri"}
+        </span>
+        <span className="ml-auto">
           <SavedHistoryButtons area="pontile" targetId={pier.id} undo={pier.history.undo} redo={pier.history.redo} />
-          {onShowMap ? (
-            // Sotto la scheda si apre la mappa inquadrata sul pontile, dove si modificano i posti.
-            <button type="button" className={linkBtn} aria-pressed={mapOpen && mapUnitId === null} onClick={() => onShowMap(null)}>
-              <MapIcon size={16} aria-hidden="true" /> {mapOpen && mapUnitId === null ? "Chiudi la mappa" : "Mostra sulla mappa"}
-            </button>
-          ) : (
-            <Link href="/mappa" className={linkBtn}>
-              <MapIcon size={16} aria-hidden="true" /> Vedi sulla mappa
-            </Link>
-          )}
-          <button type="button" className={linkBtn} aria-haspopup="menu" aria-expanded={menu} aria-label="Altre azioni del pontile" onClick={() => setMenu((v) => !v)}>
-            <Ellipsis size={18} aria-hidden="true" />
+        </span>
+      </div>
+      <div role="tablist" aria-label="Sezioni del pontile" className="mt-2 flex gap-1 overflow-x-auto border-b border-line-soft px-4">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => (t.id === "mappa" && onShowMap ? onShowMap(null) : onTab(t.id))}
+            className={`-mb-px min-h-11 shrink-0 border-b-[3px] px-4 text-[15px] ${tab === t.id ? "border-sea font-semibold text-sea-dark" : "border-transparent font-medium text-muted hover:text-ink"}`}
+          >
+            {t.label}
           </button>
-          {menu && (
-            <div role="menu" className="absolute top-full right-0 z-30 mt-1.5 w-64 rounded-lg border border-line bg-card p-1 shadow-xl">
-              <MenuItem
-                onClick={() => {
-                  setMenu(false);
-                  setDialog("rename");
-                }}
-              >
-                Rinomina e sigla
-              </MenuItem>
-              <MenuItem
-                onClick={() => {
-                  setMenu(false);
-                  setDialog("merge");
-                }}
-                disabled={piers.length < 2}
-              >
-                Unisci con un altro pontile…
-              </MenuItem>
-              <Link role="menuitem" href={`/tariffe?pontile=${pier.id}`} className="block rounded-md px-3 py-2 text-sm text-ink no-underline hover:bg-line-soft">
-                Tariffa del pontile
-              </Link>
-              {!isFirst && (
-                <ActionButton action={movePier} fields={{ pierId: pier.id, direction: "su" }} variant="ghost" size="sm" className="w-full justify-start text-ink">
-                  Sposta in su nell&apos;elenco
-                </ActionButton>
-              )}
-              {!isLast && (
-                <ActionButton action={movePier} fields={{ pierId: pier.id, direction: "giu" }} variant="ghost" size="sm" className="w-full justify-start text-ink">
-                  Sposta in giù nell&apos;elenco
-                </ActionButton>
-              )}
-              <hr className="my-1 border-line-soft" />
-              <MenuItem
-                danger
-                onClick={() => {
-                  setMenu(false);
-                  setConfirmDelete(true);
-                }}
-              >
-                Elimina il pontile
-              </MenuItem>
-            </div>
-          )}
-        </div>
+        ))}
       </div>
 
-      <div className="space-y-4 px-4 py-4">
-        {confirmDelete && <DeleteConfirm pierId={pier.id} name={pier.name} count={all.length} onCancel={() => setConfirmDelete(false)} />}
-
-        {/* Riepilogo */}
-        <div className="space-y-1 text-sm text-muted">
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <span>
-              <b className="text-ink tabular-nums">{c.total}</b> {c.total === 1 ? "posto" : "posti"}
-            </span>
-            <span>
-              <b className="text-ink tabular-nums">{c.busy}</b> {c.busy === 1 ? "occupato" : "occupati"}
-            </span>
-            <span>
-              <b className="text-ink tabular-nums">{c.free}</b> {c.free === 1 ? "libero" : "liberi"}
-            </span>
-            <span>
-              <b className="text-ink tabular-nums">{c.stopped}</b> non disponibili
-            </span>
-            <span>
-              <b className="text-ink tabular-nums">{pier.contracts}</b> contratti attivi
-            </span>
-          </p>
-          {(byCategory.length > 0 || without > 0) && (
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              {byCategory.map(({ cat, n }) => (
-                <span key={cat.id}>
-                  {cat.name}: <b className="text-ink tabular-nums">{n}</b>
-                </span>
-              ))}
-              {without > 0 && (
-                <span>
-                  Senza categoria: <b className="text-ink tabular-nums">{without}</b>
-                </span>
+      {tab === "posti" && (
+        <div className="grid grid-cols-1 items-start gap-4 px-4 py-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0 space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm">
+              {all.length > 0 && (
+                <>
+                  <span className="mr-1 text-muted">Scegli:</span>
+                  <Chip onClick={() => pickMany(all)}>Tutti</Chip>
+                  <Chip onClick={() => pickMany(all.filter((b) => b.side === "sx"))}>Lato sinistro</Chip>
+                  <Chip onClick={() => pickMany(all.filter((b) => b.side === "dx"))}>Lato destro</Chip>
+                  {multi && units.map((u) => <Chip key={unitKey(u)} onClick={() => pickMany(u.berths)}>{u.title}</Chip>)}
+                  {byCategory.length > 1 &&
+                    byCategory.map(({ cat }) => (
+                      <Chip key={cat.id} onClick={() => pickMany(all.filter((b) => b.categoryId === cat.id))}>
+                        {cat.name}
+                      </Chip>
+                    ))}
+                  {selected.length > 0 && <Chip onClick={clearPicked}>Nessuno</Chip>}
+                </>
               )}
+              <span className="flex-1" />
+              <button type="button" className={`btn btn-sm ${add ? "btn-secondary" : "border-sea bg-sea-soft text-sea-dark hover:bg-white"}`} onClick={() => setAdd(add ? null : { sectionId: null })}>
+                {add ? (
+                  "Chiudi"
+                ) : (
+                  <>
+                    <Plus size={16} aria-hidden="true" /> Aggiungi posti
+                  </>
+                )}
+              </button>
+            </div>
+
+            {add && (
+              <AddBerthsPanel
+                key={add.sectionId ?? "pontile"}
+                pierId={pier.id}
+                pierName={pier.name}
+                prefix={commonPrefix(units.find((u) => u.sectionId === add.sectionId)?.berths ?? all, pier.code)}
+                nextNumber={nextNumber(commonPrefix(units.find((u) => u.sectionId === add.sectionId)?.berths ?? all, pier.code), codes)}
+                sections={pier.sections}
+                sectionId={add.sectionId}
+                categories={categories}
+                existingCodes={existingCodes}
+                hasPlan={hasPlan}
+              />
+            )}
+
+            {all.length === 0 && !add && <p className="text-sm text-muted">Questo pontile non ha ancora posti: usa «Aggiungi posti».</p>}
+
+            {/* Posti, tratto per tratto (un pontile senza tratti ne ha uno solo, senza intestazione). */}
+            {units.map((u) => {
+              const uc = stateCounts(u.berths);
+              const key = unitKey(u);
+              const open = unitAction?.key === key ? unitAction.action : null;
+              const toggle = (next: UnitAction) => setUnitAction(open === next ? null : { key, action: next });
+              const strip = (
+                <BerthStrip berths={u.berths} picked={picked} found={found} onBerth={onBerth} pierId={pier.id} sectionId={u.sectionId} moduleNames={moduleNames} />
+              );
+              if (!multi) return <div key={key}>{strip}</div>;
+              return (
+                <section key={key} className="rounded-md border border-line-soft bg-white/70 p-3" aria-label={u.title}>
+                  <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <h3 className="text-sm font-semibold text-ink">{u.title}</h3>
+                    <span className="text-sm text-muted">
+                      {uc.total} {uc.total === 1 ? "posto" : "posti"} · {uc.busy} {uc.busy === 1 ? "occupato" : "occupati"} · {uc.free} {uc.free === 1 ? "libero" : "liberi"}
+                    </span>
+                    <span className="flex flex-1 flex-wrap items-center justify-end gap-2">
+                      {onShowMap && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onShowMap(u.sectionId ?? pier.id)}>
+                          <MapIcon size={15} aria-hidden="true" /> Sulla mappa
+                        </button>
+                      )}
+                      <UnitMenu
+                        label="Tratto"
+                        items={[
+                          u.berths.length > 0 && { label: "Disposizione dei posti", onClick: () => toggle("arrange") },
+                          { label: "Aggiungi posti qui", onClick: () => setAdd({ sectionId: u.sectionId }) },
+                          u.sectionId && { label: "Rinomina il tratto", onClick: () => toggle("rename") },
+                          u.sectionId && { label: "Rendi pontile a sé", onClick: () => toggle("split") },
+                          u.sectionId && { label: "Togli il tratto", onClick: () => toggle("dissolve"), danger: true },
+                        ]}
+                      />
+                    </span>
+                  </div>
+                  {open && (
+                    <div className="mb-3 rounded-md border border-line-soft bg-paper p-3">
+                      {open === "arrange" && <ArrangeForm pierId={pier.id} sectionId={u.sectionId} hasPlan={hasPlan} />}
+                      {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} onDone={() => setUnitAction(null)} />}
+                      {open === "dissolve" && u.sectionId && (
+                        <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+                          <span>I posti restano nel pontile, ma sulla mappa non si spostano più da soli.</span>
+                          <DissolveSectionButton sectionId={u.sectionId} label={u.label} />
+                        </div>
+                      )}
+                      {open === "split" && u.sectionId && <SplitSectionForm sectionId={u.sectionId} code={u.label.slice(0, 4).toUpperCase()} name={`${pier.name} ${u.label}`} />}
+                    </div>
+                  )}
+                  {strip}
+                </section>
+              );
+            })}
+
+            {all.length > 0 && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Legenda">
+                {STATE_ORDER.filter((s) => all.some((b) => b.state === s)).map((s) => (
+                  <span key={s} className="inline-flex items-center gap-1.5">
+                    <i className={`inline-block h-3 w-3.5 rounded-sm border ${STATE_CELL[s]}`} aria-hidden="true" />
+                    {STATE_LABEL[s]}
+                  </span>
+                ))}
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-block h-3 w-3.5 rounded-sm ring-2 ring-buoy" aria-hidden="true" />
+                  Scelto
+                </span>
+              </p>
+            )}
+          </div>
+
+          {/* Colonna di modifica: il posto toccato, o i posti scelti tutti insieme. */}
+          {all.length > 0 && (
+            <aside ref={editorRef} className="scroll-mt-20 rounded-lg border border-line bg-white p-4 xl:sticky xl:top-4 xl:scroll-mt-4" aria-label="Modifica dei posti scelti">
+              {selected.length === 0 ? (
+                <div className="space-y-1.5">
+                  <h3 className="text-[15px] font-semibold text-ink">Tocca un posto</h3>
+                  <p className="text-sm text-muted">
+                    Qui compaiono i suoi dati, da modificare subito. Tocca altri posti per modificarli tutti insieme; con Maiuscole premuto scegli tutti quelli tra due posti.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-semibold text-ink">{selected.length === 1 ? `Posto ${selected[0].code}` : `${selected.length} posti scelti`}</h3>
+                      {selected.length > 1 && <p className="text-sm text-muted">{pickedSummary(selected)}</p>}
+                    </div>
+                    <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={clearPicked} aria-label="Togli la scelta">
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {selected.length === 1 ? (
+                    <BerthEditor key={selected[0].id} berth={selected[0]} categories={categories} />
+                  ) : (
+                    <BulkEditForm key={selected.map((b) => b.id).join(",")} pierId={pier.id} berths={selected} categories={categories} />
+                  )}
+                  <div className="border-t border-line-soft pt-3">
+                    <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Altre azioni</p>
+                    <button type="button" className={action} onClick={() => setBulk("codes")}>
+                      Cambia i codici…
+                    </button>
+                    <button type="button" className={action} onClick={() => setBulk("numbers")}>
+                      Inverti la numerazione…
+                    </button>
+                    {onShowMap && (
+                      <button type="button" className={action} onClick={() => onShowMap(null)}>
+                        Vedi sulla mappa
+                      </button>
+                    )}
+                    <button type="button" className={`${action} !text-bad hover:!bg-bad-soft`} onClick={() => setBulk("delete")}>
+                      Elimina…
+                    </button>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer px-2 py-2 text-sm text-muted">Avanzate: tratti e moduli</summary>
+                      <button type="button" className={action} onClick={() => setBulk("module")}>
+                        Raggruppa in un modulo…
+                      </button>
+                      <button type="button" className={action} onClick={() => setBulk("section")}>
+                        Fai un tratto con questi posti…
+                      </button>
+                    </details>
+                  </div>
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+      )}
+
+      {tab === "mappa" && (
+        <div className="px-4 py-4">
+          {mapSlot ?? (
+            <p className="text-sm text-muted">
+              Il porto non ha ancora la mappa: caricala da{" "}
+              <Link href="/impostazioni/pianta" className="link">
+                Mappa del porto
+              </Link>
+              .
             </p>
           )}
         </div>
+      )}
 
-        {/* Comandi */}
-        <div className="flex flex-wrap items-center gap-2">
-          {all.length > 0 &&
-            (selecting ? (
-              <button type="button" className="btn btn-primary" onClick={endSelection}>
-                <Check size={16} aria-hidden="true" /> Fine selezione
-              </button>
-            ) : (
-              // Ben visibile: è il modo per modificare, rinominare o eliminare più posti insieme.
-              <button type="button" className="btn border-sea bg-sea-soft text-sea-dark hover:bg-white" onClick={() => setSelecting(true)}>
-                <Check size={16} aria-hidden="true" /> Scegli più posti
-              </button>
-            ))}
-          <span className="flex-1" />
-          <button type="button" className={`btn btn-sm ${add ? "btn-secondary" : "btn-primary"}`} onClick={() => setAdd(add ? null : { sectionId: null })}>
-            {add ? (
-              "Chiudi"
-            ) : (
-              <>
-                <Plus size={16} aria-hidden="true" /> Aggiungi posti
-              </>
-            )}
-          </button>
-        </div>
+      {tab === "pontile" && (
+        <div className="max-w-3xl space-y-5 px-4 py-4">
+          <section className="space-y-2">
+            <h3 className="text-[15px] font-semibold text-ink">Nome e sigla</h3>
+            <PierForm pier={pier} nextOrder={pier.sortOrder} others={piers.map((p) => ({ id: p.id, code: p.code, name: p.name }))} />
+            <p className="text-xs text-muted">L&apos;ordine dei pontili si cambia anche trascinando ⠿ nell&apos;elenco: vale per mappa, elenchi e tariffe.</p>
+          </section>
 
-        {selecting && (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-md bg-sea-soft px-3 py-2 text-sm text-sea-dark" aria-label="Scelta rapida">
-            <span>Scegli:</span>
-            <Chip onClick={() => pickMany(all)}>Tutti</Chip>
-            <Chip onClick={() => pickMany(all.filter((b) => b.side === "sx"))}>Lato sinistro</Chip>
-            <Chip onClick={() => pickMany(all.filter((b) => b.side === "dx"))}>Lato destro</Chip>
-            {multi && units.map((u) => <Chip key={unitKey(u)} onClick={() => pickMany(u.berths)}>{u.title}</Chip>)}
-            {byCategory.map(({ cat }) => (
-              <Chip key={cat.id} onClick={() => pickMany(all.filter((b) => b.categoryId === cat.id))}>
-                {cat.name}
-              </Chip>
-            ))}
-            <span className="inline-flex items-center gap-1">
-              <label htmlFor={`da-${pier.id}`}>da</label>
-              <input id={`da-${pier.id}`} className="input w-20 !min-h-8 !py-1 text-sm" placeholder={all[0]?.code} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
-              <label htmlFor={`a-${pier.id}`}>a</label>
-              <input id={`a-${pier.id}`} className="input w-20 !min-h-8 !py-1 text-sm" placeholder={all[Math.min(5, all.length - 1)]?.code} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
-              <Chip onClick={pickRange}>Scegli</Chip>
+          <section className="flex flex-wrap items-center gap-3 rounded-md border border-line-soft p-3">
+            <span className="flex-1 text-sm text-muted">
+              Prezzi: <b className="text-ink">{pier.baseRate ? "usa la tariffa base" : "prezzi propri del pontile"}</b>
             </span>
-            <Chip onClick={() => setPicked(new Set())}>Nessuno</Chip>
-            <span className="basis-full text-xs text-muted">Tocca i posti per sceglierli; con Maiuscole premuto scegli tutti quelli tra due posti.</span>
-          </div>
-        )}
+            <Link href={`/tariffe?pontile=${pier.id}`} className="btn btn-secondary btn-sm">
+              Apri in Tariffe
+            </Link>
+          </section>
 
-        {add && (
-          <AddBerthsPanel
-            key={add.sectionId ?? "pontile"}
-            pierId={pier.id}
-            pierName={pier.name}
-            prefix={commonPrefix(units.find((u) => u.sectionId === add.sectionId)?.berths ?? all, pier.code)}
-            nextNumber={nextNumber(commonPrefix(units.find((u) => u.sectionId === add.sectionId)?.berths ?? all, pier.code), codes)}
-            sections={pier.sections}
-            sectionId={add.sectionId}
-            categories={categories}
-            existingCodes={existingCodes}
-            hasPlan={hasPlan}
-          />
-        )}
-
-        {all.length > 0 && (
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Legenda">
-            {STATE_ORDER.filter((s) => all.some((b) => b.state === s)).map((s) => (
-              <span key={s} className="inline-flex items-center gap-1.5">
-                <i className={`inline-block h-3 w-3.5 rounded-sm border ${STATE_CELL[s]}`} aria-hidden="true" />
-                {STATE_LABEL[s]}
-              </span>
-            ))}
-          </p>
-        )}
-
-        {all.length === 0 && !add && <p className="text-sm text-muted">Questo pontile non ha ancora posti: usa «Aggiungi posti».</p>}
-
-        {mapCodes.length > 0 && (
-          <p className="flex flex-wrap items-center gap-2 rounded-md bg-[#fbe9e2] px-3 py-2 text-sm text-ink" aria-live="polite">
-            <i className="inline-block h-3 w-4 rounded-sm border-2 border-[#d4502a]" aria-hidden="true" />
-            Scelti sulla mappa:{" "}
-            <b className="tabular-nums">
-              {mapCodes.length === 1 ? `il posto ${mapCodes[0]}` : `${mapCodes.length} posti (${mapCodes.length > 8 ? `${mapCodes[0]} … ${mapCodes[mapCodes.length - 1]}` : mapCodes.join(", ")})`}
-            </b>
-          </p>
-        )}
-
-        {/* Posti, tratto per tratto */}
-        {units.map((u) => {
-          const uc = stateCounts(u.berths);
-          const key = unitKey(u);
-          const open = unitAction?.key === key ? unitAction.action : null;
-          const toggle = (action: UnitAction) => setUnitAction(open === action ? null : { key, action });
-          return (
-            <section key={key} className="rounded-md border border-line-soft bg-white/70 p-3" aria-label={u.title}>
-              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <h3 className="text-sm font-semibold text-ink">{u.title}</h3>
-                <span className="text-sm text-muted">
-                  {uc.total} {uc.total === 1 ? "posto" : "posti"} · {uc.busy} {uc.busy === 1 ? "occupato" : "occupati"} · {uc.free}{" "}
-                  {uc.free === 1 ? "libero" : "liberi"}
-                </span>
-                <span className="flex flex-1 flex-wrap items-center justify-end gap-2">
-                  {onShowMap && multi && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      aria-pressed={mapOpen && mapUnitId === (u.sectionId ?? pier.id)}
-                      onClick={() => onShowMap(u.sectionId ?? pier.id)}
-                    >
-                      <MapIcon size={15} aria-hidden="true" /> Sulla mappa
-                    </button>
-                  )}
-                  {/* Tutti i comandi del tratto in un menu solo, per non riempire la scheda di collegamenti. */}
-                  <UnitMenu
-                    label={u.sectionId ? "Modifica il tratto" : "Modifica i posti"}
-                    items={[
-                      u.berths.length > 0 && { label: "Disposizione dei posti", onClick: () => toggle("arrange") },
-                      multi && { label: "Aggiungi posti qui", onClick: () => setAdd({ sectionId: u.sectionId }) },
-                      u.sectionId && { label: "Rinomina il tratto", onClick: () => toggle("rename") },
-                      u.sectionId && { label: "Rendi pontile a sé", onClick: () => toggle("split") },
-                      u.sectionId && { label: "Togli il tratto", onClick: () => toggle("dissolve"), danger: true },
-                    ]}
-                  />
-                </span>
+          {!multi && all.length > 0 && (
+            <details className="rounded-md border border-line-soft p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Disposizione dei posti</summary>
+              <div className="mt-3">
+                <ArrangeForm pierId={pier.id} sectionId={null} hasPlan={hasPlan} />
               </div>
-              {open && (
-                <div className="mb-3 rounded-md border border-line-soft bg-paper p-3">
-                  {open === "arrange" && <ArrangeForm pierId={pier.id} sectionId={u.sectionId} hasPlan={hasPlan} />}
-                  {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} onDone={() => setUnitAction(null)} />}
-                  {open === "dissolve" && u.sectionId && (
-                    <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-                      <span>I posti restano nel pontile, ma sulla mappa non si spostano più da soli.</span>
-                      <DissolveSectionButton sectionId={u.sectionId} label={u.label} />
-                    </div>
-                  )}
-                  {open === "split" && u.sectionId && <SplitSectionForm sectionId={u.sectionId} code={u.label.slice(0, 4).toUpperCase()} name={`${pier.name} ${u.label}`} />}
-                </div>
-              )}
-              <BerthStrip
-                berths={u.berths}
-                picked={picked}
-                selecting={selecting}
-                found={found}
-                onBerth={onBerth}
-                mapPicked={mapPickedIds}
-                pierId={pier.id}
-                sectionId={u.sectionId}
-                moduleNames={moduleNames}
-              />
-            </section>
-          );
-        })}
-      </div>
+            </details>
+          )}
 
-      {/* Barra dei posti scelti */}
-      {selecting && (
-        // Sul telefono sopra la barra di navigazione in basso; sul computer a destra del menu laterale.
-        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-40 flex justify-center px-4 lg:bottom-4 lg:left-60">
-          <div className="flex max-w-full flex-wrap items-center gap-1.5 rounded-xl bg-deep px-3 py-2 text-white shadow-2xl" role="toolbar" aria-label="Azioni sui posti scelti">
-            <span className="mr-1 text-sm font-semibold tabular-nums">
-              {selected.length === 0 ? "Tocca i posti da scegliere" : selected.length === 1 ? "1 posto scelto" : `${selected.length} posti scelti`}
-            </span>
-            {(
-              [
-                ["edit", "Modifica"],
-                ["codes", "Codici"],
-                ["numbers", "Numerazione"],
-                ["module", "Unisci"],
-                ["section", "Dividi"],
-                ["delete", "Elimina"],
-              ] as const
-            ).map(([kind, label]) => (
-              <button
-                key={kind}
-                type="button"
-                disabled={selected.length === 0}
-                onClick={() => setBulk(kind)}
-                className={`btn btn-sm border-white/25 bg-white/5 hover:bg-white/15 ${kind === "delete" ? "text-[#ffb4a8]" : "text-white"}`}
-              >
-                {label}
+          <details className="rounded-md border border-line-soft p-3">
+            <summary className="cursor-pointer text-sm font-semibold text-ink">Avanzate: tratti e moduli</summary>
+            <p className="mt-2 text-sm text-muted">
+              Servono solo se il pontile ha pezzi in direzioni diverse (una «L», un braccio) o gruppi di posti staccati. Per crearli: in «Posti» scegli i posti e, a
+              destra, «Avanzate» → «Fai un tratto con questi posti» o «Raggruppa in un modulo».
+              {multi ? " I tratti di questo pontile hanno il loro menu «Tratto» nella linguetta «Posti»." : ""}
+            </p>
+          </details>
+
+          <section className="space-y-3 rounded-md border border-bad/25 p-3">
+            <h3 className="text-[15px] font-semibold text-ink">Unire o eliminare il pontile</h3>
+            {piers.length > 1 && (
+              <Form action={mergePierInto} className="space-y-3">
+                <input type="hidden" name="pierId" value={pier.id} />
+                <p className="text-sm text-muted">
+                  I posti di {pier.name} passano al pontile scelto con codici, misure e contratti, e {pier.name} sparisce dagli elenchi. Sulla pianta restano un tratto a sé.
+                </p>
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-56 flex-1">
+                    <SelectField
+                      name="targetId"
+                      label="Unisci a"
+                      options={piers.filter((p) => p.id !== pier.id).map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))}
+                    />
+                  </div>
+                  <Submit variant="secondary">Unisci</Submit>
+                </div>
+                <FormMessage />
+              </Form>
+            )}
+            {confirmDelete ? (
+              <DeleteConfirm pierId={pier.id} name={pier.name} count={all.length} onCancel={() => setConfirmDelete(false)} />
+            ) : (
+              <button type="button" className="btn btn-secondary btn-sm border-bad/40 text-bad" onClick={() => setConfirmDelete(true)}>
+                Elimina il pontile…
               </button>
-            ))}
-            <button type="button" className="btn btn-sm border-white/25 bg-white/5 text-white hover:bg-white/15" onClick={endSelection} aria-label="Fine selezione">
-              Fine
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Sul telefono e sui tablet la colonna di modifica sta sotto i posti: una barra in basso la richiama. */}
+      {tab === "posti" && selected.length > 0 && (
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-40 flex justify-center px-4 lg:bottom-4 lg:left-60 xl:hidden">
+          <div className="flex items-center gap-2 rounded-xl bg-deep px-3 py-2 text-white shadow-2xl">
+            <span className="text-sm font-semibold tabular-nums">{selected.length === 1 ? `Posto ${selected[0].code}` : `${selected.length} posti scelti`}</span>
+            <button
+              type="button"
+              className="btn btn-sm border-white/25 bg-white/10 text-white hover:bg-white/20"
+              onClick={() => editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              Modifica
+            </button>
+            <button type="button" className="btn btn-sm border-white/25 bg-white/5 text-white hover:bg-white/15" onClick={clearPicked} aria-label="Togli la scelta">
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -465,16 +445,15 @@ export function PierDetail({
       {bulk && selected.length > 0 && (
         <Drawer
           title={
-            { edit: "Modifica i posti scelti", codes: "Cambia i codici", numbers: "Numerazione dei posti scelti", module: "Unisci in un modulo", section: "Dividi: un tratto con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
+            { codes: "Cambia i codici", numbers: "Inverti la numerazione", module: "Raggruppa in un modulo", section: "Fai un tratto con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
           }
           subtitle={`${selected.length === 1 ? "1 posto" : `${selected.length} posti`}: ${pickedSummary(selected)}`}
           onClose={() => setBulk(null)}
         >
-          {bulk === "edit" && <BulkEditForm pierId={pier.id} berths={selected} categories={categories} />}
           {bulk === "codes" && <BulkCodesForm pierId={pier.id} berths={selected} prefix={commonPrefix(selected, pier.code)} />}
           {bulk === "section" && <BulkSectionForm pierId={pier.id} berths={selected} />}
           {bulk === "numbers" &&
-            (units.some((u) => selected.every((b) => u.berths.some((x) => x.id === b.id))) ? (
+            (sameUnit ? (
               <NumberingForm pierId={pier.id} hasPlan={hasPlan} scopes={[{ label: "I posti scelti", berthIds: selected.map((b) => b.id) }]} />
             ) : (
               <p className="text-sm text-bad">I posti scelti sono in tratti diversi: la numerazione si gira tratto per tratto.</p>
@@ -482,10 +461,9 @@ export function PierDetail({
           {bulk === "module" &&
             (() => {
               // I moduli valgono dentro un tratto: i posti scelti devono essere tutti dello stesso.
-              const unit = units.find((u) => selected.every((b) => u.berths.some((x) => x.id === b.id)));
-              if (!unit) {
-                // Posti di tratti diversi: «Unisci» li riunisce prima in un tratto solo.
-                const involved = units.filter((u) => u.berths.some((x) => selected.some((b) => b.id === x.id)));
+              if (!sameUnit) {
+                // Posti di tratti diversi: li riunisce prima in un tratto solo.
+                const involved = units.filter((u) => u.berths.some((x) => picked.has(x.id)));
                 const labels = involved.map((u) => u.label || u.title);
                 const best = [...involved].sort((a, b) => b.berths.length - a.berths.length)[0];
                 return (
@@ -494,50 +472,26 @@ export function PierDetail({
                     berths={selected}
                     layout={[]}
                     modules={[]}
-                    onDone={endSelection}
+                    onDone={clearPicked}
                     regroup={{ tratti: labels, label: (best?.label || commonPrefix(selected, pier.code)).slice(0, 20) }}
                   />
                 );
               }
-              const groups = stripModules(unit.berths).filter((g) => g.module !== null);
+              const groups = stripModules(sameUnit.berths).filter((g) => g.module !== null);
               return (
                 <BulkModuleForm
                   pierId={pier.id}
                   berths={selected}
-                  layout={unit.berths.map((b) => ({ id: b.id, module: b.module }))}
+                  layout={sameUnit.berths.map((b) => ({ id: b.id, module: b.module }))}
                   modules={groups.map((g, i) => ({
                     module: g.module!,
-                    label: `${moduleNames[moduleKey(pier.id, unit.sectionId, g.module!)] || `Modulo ${i + 1}`} (${moduleCodes(g.berths)})`,
+                    label: `${moduleNames[moduleKey(pier.id, sameUnit.sectionId, g.module!)] || `Modulo ${i + 1}`} (${moduleCodes(g.berths)})`,
                   }))}
-                  onDone={endSelection}
+                  onDone={clearPicked}
                 />
               );
             })()}
           {bulk === "delete" && <BulkDeleteForm pierId={pier.id} berths={selected} />}
-        </Drawer>
-      )}
-
-      {dialog === "rename" && (
-        <Drawer title={`Rinomina ${pier.name}`} onClose={() => setDialog(null)}>
-          <PierForm pier={pier} nextOrder={pier.sortOrder} others={piers.map((p) => ({ id: p.id, code: p.code, name: p.name }))} />
-        </Drawer>
-      )}
-      {dialog === "merge" && (
-        <Drawer title={`Unisci ${pier.name}`} onClose={() => setDialog(null)}>
-          <Form action={mergePierInto} className="space-y-4">
-            <input type="hidden" name="pierId" value={pier.id} />
-            <p className="text-sm text-muted">
-              I posti di {pier.name} passano al pontile scelto con codici, misure e contratti, e {pier.name} sparisce dagli elenchi. Sulla pianta
-              restano un tratto a sé, che si sposta da solo e si può separare di nuovo.
-            </p>
-            <SelectField
-              name="targetId"
-              label="Unisci a"
-              options={piers.filter((p) => p.id !== pier.id).map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))}
-            />
-            <Submit>Unisci</Submit>
-            <FormMessage />
-          </Form>
         </Drawer>
       )}
     </section>
@@ -631,20 +585,16 @@ function useWidth<T extends HTMLElement>() {
 function BerthStrip({
   berths,
   picked,
-  selecting,
   found,
   onBerth,
-  mapPicked = [],
   pierId,
   sectionId,
   moduleNames,
 }: {
   berths: ManagerBerth[];
   picked: Set<string>;
-  selecting: boolean;
   found: string | null;
   onBerth: (e: MouseEvent, b: ManagerBerth) => void;
-  mapPicked?: string[];
   pierId: string;
   sectionId: string | null;
   moduleNames: Record<string, string>;
@@ -709,11 +659,11 @@ function BerthStrip({
                       type="button"
                       data-berth={b.id}
                       onClick={(e) => onBerth(e, b)}
-                      aria-pressed={selecting ? on : undefined}
+                      aria-pressed={on}
                       title={`${b.code} · ${STATE_LABEL[b.state]}${b.occupant ? ` · ${b.occupant.boatName}` : ""}`}
                       style={{ gridColumn: (column % cols) + 1, gridRow: row }}
                       className={`relative flex h-10 min-w-0 items-center justify-center overflow-hidden rounded-md border px-0.5 text-[13px] font-semibold tabular-nums transition hover:-translate-y-px hover:shadow ${STATE_CELL[b.state]} ${
-                        on ? "ring-2 ring-buoy ring-offset-1" : mapPicked.includes(b.id) ? "ring-[3px] ring-[#d4502a] ring-offset-1" : ""
+                        on ? "ring-[3px] ring-buoy ring-offset-1" : ""
                       } ${found === b.id ? "animate-pulse ring-2 ring-buoy ring-offset-2" : ""}`}
                     >
                       {b.code}
