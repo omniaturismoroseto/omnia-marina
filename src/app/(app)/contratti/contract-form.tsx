@@ -56,7 +56,8 @@ export function ContractForm({
   defaultVatRate: number;
   // Spese di gestione e quota rifiuti predefinite del porto, proposte nei contratti annuali.
   fees: { gestione: number | null; rifiuti: number | null };
-  initial: { ownerId: string; boatId: string; berthId: string; startDate: string; type: ContractType };
+  // berthLabel: posto già scelto (dalla mappa o dalla scheda del pontile), da mostrare prima che arrivi la disponibilità.
+  initial: { ownerId: string; boatId: string; berthId: string; berthLabel?: string; startDate: string; type: ContractType };
   // Modifica di una bozza: valori salvati. Rate, scadenze e voci aggiuntive restano fuori (si decidono all'attivazione
   // e dalla scheda del contratto).
   draft?: { contractId: string; endDate: string; amountCents: number; vatRate: number; signedOn: string | null; notes: string | null };
@@ -108,7 +109,6 @@ export function ContractForm({
         // Rifiuti e condominio del listino (per categoria e pontile) prendono il posto di quelli generali del porto.
         if (!feesEditedRef.current && next.quote?.wasteCents) setRifiuti(moneyInput(next.quote.wasteCents));
         if (!feesEditedRef.current && next.quote?.serviceCents) setGestione(moneyInput(next.quote.serviceCents));
-        if (request.berthId && !next.berths.some((b) => b.id === request.berthId && b.available)) setBerthId("");
       })
       .catch(() => {
         if (!superseded) setResult({ request, options: { berths: [], quote: null, quoteNote: "Impossibile verificare la disponibilità: riprova.", itemPrices: {}, listExtras: [] } });
@@ -169,6 +169,11 @@ export function ContractForm({
   const availableBerths = options?.berths.filter((b) => b.available) ?? [];
   const unavailableBerths = options?.berths.filter((b) => !b.available) ?? [];
   const piersInOrder = [...new Set(availableBerths.map((b) => b.pierName))];
+  // Il posto scelto resta scelto anche se non va bene per barca o date: lo si dice, invece di toglierlo in silenzio.
+  const chosenOption = berthId ? options?.berths.find((b) => b.id === berthId) : undefined;
+  const chosenLabel = chosenOption ? `${chosenOption.code} · ${chosenOption.pierName} · ${chosenOption.size}` : berthId === initial.berthId ? initial.berthLabel : undefined;
+  const chosenProblem = chosenOption && !chosenOption.available ? chosenOption.reason : null;
+  const fromLink = Boolean(initial.berthLabel) && berthId === initial.berthId;
 
   return (
     <Form action={draft ? saveDraftContract : saveContract} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
@@ -259,8 +264,14 @@ export function ContractForm({
               Posto barca
             </label>
             <div className="flex flex-wrap gap-2">
-              <select id="berthId" name="berthId" className="input min-w-0 flex-1" value={berthId} onChange={(e) => setBerthId(e.target.value)} disabled={!options}>
+              <select id="berthId" name="berthId" className="input min-w-0 flex-1" value={berthId} onChange={(e) => setBerthId(e.target.value)} disabled={!options && !berthId}>
                 <option value="">{options ? "Da assegnare in seguito (solo bozza)" : "Scegli barca e date per vedere i posti liberi"}</option>
+                {berthId && !availableBerths.some((b) => b.id === berthId) && (
+                  <option value={berthId}>
+                    {chosenLabel ?? "Posto scelto"}
+                    {chosenProblem ? ` (non disponibile: ${chosenProblem})` : ""}
+                  </option>
+                )}
                 {piersInOrder.map((pier) => (
                   <optgroup key={pier} label={pier}>
                     {availableBerths
@@ -275,6 +286,16 @@ export function ContractForm({
               </select>
               {map && <BerthMapPicker map={map} options={options?.berths ?? null} selectedId={berthId} onSelect={setBerthId} />}
             </div>
+            {fromLink && !chosenProblem && (
+              <p className="mt-2 rounded-md bg-sea-soft px-3 py-2 text-sm text-ink">
+                Posto <strong>{chosenLabel}</strong> già scelto: completa cliente, barca e periodo.
+              </p>
+            )}
+            {chosenProblem && (
+              <p className="mt-2 rounded-md bg-bad-soft px-3 py-2 text-sm text-bad" role="alert">
+                Il posto {chosenOption?.code} non va bene per questa barca nel periodo scelto: {chosenProblem}. Cambia barca o date, oppure scegli un altro posto.
+              </p>
+            )}
             <p className="hint">
               {loading
                 ? "Verifico la disponibilità…"
