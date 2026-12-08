@@ -15,6 +15,7 @@ import type { PlanMapData } from "@/server/plan-map";
 import { ParkingMarks } from "../../mappa/parking-marks";
 import { PlanZoom } from "../../mappa/plan-zoom";
 import { UndoButtons, useUndoHistory } from "@/components/use-undo";
+import { useLeaveGuard } from "@/components/use-leave-guard";
 
 export interface EditorParking {
   id: string;
@@ -80,13 +81,8 @@ export function ParkingEditor({ map, imageUrl, initial }: { map: PlanMapData; im
   const chosen = byCode(spaces.filter((s) => selected.has(s.id)));
   const unplaced = byCode(spaces.filter((s) => s.x === null));
 
-  // Avviso se si chiude la pagina con modifiche non salvate.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Con modifiche non salvate si chiede conferma prima di uscire (pagina chiusa o ricaricata, menu, linguette).
+  useLeaveGuard(dirty);
 
   function toImage(e: { clientX: number; clientY: number }): Point {
     const matrix = svgRef.current?.getScreenCTM();

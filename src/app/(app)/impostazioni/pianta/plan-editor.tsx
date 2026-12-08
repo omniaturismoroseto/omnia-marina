@@ -27,6 +27,7 @@ import { assignModules } from "@/lib/plan-modules";
 import { MAX_BERTHS_PER_SIDE, planBerths } from "@/lib/plan-analysis";
 import { createFromProposals, savePlanLayout } from "@/server/plan-actions";
 import { makeBerthSection } from "@/server/settings-actions";
+import { useLeaveGuard } from "@/components/use-leave-guard";
 
 export interface EditorBerth {
   id: string;
@@ -70,6 +71,7 @@ export function PlanEditor({
   highlightIds,
   onSelectionChange,
   selectRequest,
+  onDirtyChange,
 }: {
   imageUrl: string;
   // Base disegnata (stessa inquadratura della foto): si può mettere sotto i posti al posto della foto.
@@ -104,6 +106,8 @@ export function PlanEditor({
   onSelectionChange?: (ids: string[]) => void;
   /** Posti da scegliere sulla mappa perché la scelta è cambiata fuori (es. tolti dalla scheda): a ogni nuovo `seq` diventano i «posti scelti». */
   selectRequest?: { ids: string[]; seq: number };
+  /** Modifiche non salvate sì/no, per chiedere conferma prima di chiudere l'editor da fuori. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   // I moduli mancanti si riconoscono all'apertura dalle posizioni salvate, poi restano fissi (si salvano con la pianta).
   const [berths, setBerthsState] = useState(() => withModules(initialBerths, initialPxPerMeter, width));
@@ -346,13 +350,17 @@ export function PlanEditor({
     return { x: minX - pad, y: minY - pad, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad };
   }, [zoomKey, initialBerths, initialPxPerMeter, piers, width]);
 
-  // Avviso se si chiude la pagina con modifiche non salvate.
+  // Con modifiche non salvate si chiede conferma prima di uscire (pagina chiusa o ricaricata, menu, linguette).
+  useLeaveGuard(dirty);
+  const onDirtyRef = useRef(onDirtyChange);
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    onDirtyRef.current = onDirtyChange;
+  });
+  useEffect(() => {
+    onDirtyRef.current?.(dirty);
   }, [dirty]);
+  // Chiuso l'editor non ci sono più modifiche in sospeso.
+  useEffect(() => () => onDirtyRef.current?.(false), []);
 
   function toImage(e: { clientX: number; clientY: number }): Point {
     const svg = svgRef.current;

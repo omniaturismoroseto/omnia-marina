@@ -111,6 +111,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   linea), «recognize»; «Rimetti in un modulo solo» per i pontili già spezzati. Nell'interfaccia l'ormeggio è «di prua» / «all'inglese».
   In Pontili e posti i moduli lunghi vanno a capo a blocchi (`BerthStrip`), mai barra di scorrimento.
   Una foto con inquadratura diversa azzera posti, linee dei pontili, sfondo e base.
+- Uscire con modifiche non salvate: gli editor della mappa (posti, sfondo e servizi, posti auto) usano `useLeaveGuard(dirty)`
+  (`src/components/use-leave-guard.tsx`: avviso del browser e conferma sui collegamenti dell'app); in Darsene e posti `PlanEditor onDirtyChange`
+  + `confirmLeave` per «Chiudi la mappa» e la linguetta «Darsena». Un nuovo editor con «Salva» fa lo stesso.
 - Indietro/Avanti: negli editor della mappa (posti, sfondo e servizi, posti auto) `useUndoHistory` + `UndoButtons` (`src/components/use-undo.tsx`,
   Ctrl+Z/Ctrl+Y): fotografia prima di ogni modifica (i setter passano da `history.checkpoint()`, un trascinamento = un passo con `pause`).
   Modifiche già salvate: tabella `settings_history` (prima/dopo in JSON) e `src/server/settings-history.ts`; area «pontile» (posti, tratti,

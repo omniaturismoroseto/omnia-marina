@@ -38,6 +38,7 @@ import {
 import { SHAPE, WATER } from "@/lib/plan-style";
 import { PORT_SERVICES, serviceLabel, serviceTitle } from "@/lib/port-services";
 import { analyzeSurroundings, savePlanFeatures } from "@/server/plan-actions";
+import { useLeaveGuard } from "@/components/use-leave-guard";
 
 // select: scegli e sposta · terra / acqua / edificio / verde: disegna una forma con i clic · servizio: posa un servizio
 type Tool = "select" | "terra" | "acqua" | "edificio" | "verde" | "servizio";
@@ -136,12 +137,8 @@ export function SurroundingsEditor({
     servizi: services.length,
   };
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Con modifiche non salvate si chiede conferma prima di uscire (pagina chiusa o ricaricata, menu, linguette).
+  useLeaveGuard(dirty);
 
   function change(next: PlanFeature[], message?: string) {
     setFeatures(next);
