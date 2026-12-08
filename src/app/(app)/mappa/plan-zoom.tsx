@@ -29,7 +29,7 @@ const clamp = (value: number, min: number, max: number) =>
 
 /**
  * Pianta a tutto schermo: la foto si adatta allo spazio disponibile, si sposta trascinando con il mouse
- * o con un dito, si ingrandisce con la rotellina, con due dita o con un doppio clic. Niente barre né pulsanti di zoom.
+ * o con un dito, si ingrandisce con Ctrl (o ⌘) + rotellina o pizzicando il trackpad (la rotellina da sola scorre la pagina), con due dita o con un doppio clic. Niente barre né pulsanti di zoom.
  * `width` e `height` sono le misure della foto: il contenuto (un SVG largo il 100%) viene disegnato a quella misura.
  */
 export function PlanZoom({
@@ -157,12 +157,27 @@ export function PlanZoom({
     [box, bound],
   );
 
+  // Rotellina da sola: scorre la pagina (passando sopra la mappa non si ingrandisce per sbaglio) e compare l'avviso.
+  // Con Ctrl (o ⌘) premuto, o pizzicando il trackpad (arriva con ctrlKey), ingrandisce.
+  const [wheelHint, setWheelHint] = useState(false);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+  }, []);
+
   // La rotellina va agganciata a mano: React la registra come passiva e non si potrebbe fermare lo scorrimento della pagina.
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) {
+        setWheelHint(true);
+        if (hintTimer.current) clearTimeout(hintTimer.current);
+        hintTimer.current = setTimeout(() => setWheelHint(false), 1500);
+        return;
+      }
       e.preventDefault();
+      setWheelHint(false);
       const rect = el.getBoundingClientRect();
       // Con il trackpad «pizzicato» arriva ctrlKey e passi piccoli: serve più sensibilità.
       const speed = e.ctrlKey ? 0.01 : e.deltaMode === 1 ? 0.05 : 0.0015;
@@ -314,7 +329,7 @@ export function PlanZoom({
       <div
         ref={boxRef}
         tabIndex={0}
-        aria-label="Pianta: trascina per spostarla, rotellina o due dita per ingrandire"
+        aria-label="Pianta: trascina per spostarla, Ctrl e rotellina o due dita per ingrandire"
         className={`absolute inset-0 touch-none overflow-hidden select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea ${
           atFit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
@@ -349,6 +364,14 @@ export function PlanZoom({
           {children}
         </div>
       </div>
+
+      {wheelHint && (
+        <div className="no-print pointer-events-none absolute inset-0 grid place-items-center bg-ink/35 text-center" aria-hidden="true">
+          <p className="rounded-lg bg-ink/80 px-4 py-2 text-sm font-medium text-white">
+            Per ingrandire la mappa tieni premuto Ctrl (⌘ sul Mac) e usa la rotellina
+          </p>
+        </div>
+      )}
 
       {!atFit && (
         <div className="no-print absolute right-3 bottom-3 flex flex-col overflow-hidden rounded-lg border border-line bg-card/95 shadow-md backdrop-blur">

@@ -271,7 +271,13 @@ export function PlanEditor({
   useEffect(() => {
     onSelectionRef.current = onSelectionChange;
   });
+  // La scelta iniziale (all'apertura dell'editor) non è dell'utente: non si comunica, così i posti scelti fuori restano.
+  const selectionShown = useRef(false);
   useEffect(() => {
+    if (!selectionShown.current) {
+      selectionShown.current = true;
+      return;
+    }
     onSelectionRef.current?.(selectionKey ? selectionKey.split(",") : []);
   }, [selectionKey]);
   const selectedPier = selected
@@ -919,10 +925,10 @@ export function PlanEditor({
         : tool === "place"
           ? `Clicca sulla foto il punto in cui si trova il posto ${selected?.code ?? ""}.`
           : moveMode === "pontile"
-            ? "Trascina un posto per spostare tutta la sua banchina o il suo pontile; trascina la foto per muoverti, rotellina o due dita per ingrandire."
+            ? "Trascina un posto per spostare tutta la sua banchina o il suo pontile; trascina la foto per muoverti, Ctrl + rotellina o due dita per ingrandire."
             : moveMode === "scelti"
                 ? "Tocca i posti da spostare insieme (toccane uno già scelto per toglierlo), poi trascinane uno: si muovono solo quelli scelti, anche se sono vicini ad altri."
-              : "Trascina un posto per spostare solo quello; trascina la foto per muoverti, rotellina o due dita per ingrandire.";
+              : "Trascina un posto per spostare solo quello; trascina la foto per muoverti, Ctrl + rotellina o due dita per ingrandire.";
 
   return (
     <div ref={rootRef} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
