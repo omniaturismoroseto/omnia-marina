@@ -280,7 +280,16 @@ export function PierDetail({
                     </span>
                   </div>
                   {open && (
-                    <div className="mb-3 rounded-md border border-line-soft bg-paper p-3">
+                    <div className="relative mb-3 rounded-md border border-line-soft bg-paper p-3 pr-11">
+                      <button
+                        type="button"
+                        className="absolute top-2 right-2 rounded-md p-1.5 text-muted hover:bg-line-soft hover:text-ink"
+                        aria-label="Chiudi"
+                        title="Chiudi"
+                        onClick={() => setUnitAction(null)}
+                      >
+                        <X size={18} aria-hidden="true" />
+                      </button>
                       {open === "arrange" && <ArrangeForm pierId={pier.id} sectionId={u.sectionId} hasPlan={hasPlan} />}
                       {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} kind={u.kind ?? "banchina"} onDone={() => setUnitAction(null)} />}
                       {open === "split" && u.sectionId && <SplitSectionForm sectionId={u.sectionId} code={u.label.slice(0, 4).toUpperCase()} name={`${pier.name} ${u.label}`} />}
