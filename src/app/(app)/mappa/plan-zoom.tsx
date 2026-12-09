@@ -29,7 +29,7 @@ const clamp = (value: number, min: number, max: number) =>
 
 /**
  * Pianta a tutto schermo: la foto si adatta allo spazio disponibile, si sposta trascinando con il mouse
- * o con un dito, si ingrandisce con Ctrl (o ⌘) + rotellina o pizzicando il trackpad (la rotellina da sola scorre la pagina), con due dita o con un doppio clic. Niente barre né pulsanti di zoom.
+ * o con due dita (un dito solo scorre la pagina, come la rotellina), si ingrandisce con Ctrl (o ⌘) + rotellina o pizzicando il trackpad (la rotellina da sola scorre la pagina), con due dita o con un doppio clic. Niente barre né pulsanti di zoom.
  * `width` e `height` sono le misure della foto: il contenuto (un SVG largo il 100%) viene disegnato a quella misura.
  */
 export function PlanZoom({
@@ -159,10 +159,16 @@ export function PlanZoom({
 
   // Rotellina da sola: scorre la pagina (passando sopra la mappa non si ingrandisce per sbaglio) e compare l'avviso.
   // Con Ctrl (o ⌘) premuto, o pizzicando il trackpad (arriva con ctrlKey), ingrandisce.
-  const [wheelHint, setWheelHint] = useState(false);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (hintTimer.current) clearTimeout(hintTimer.current);
+  }, []);
+  // Avviso: «rotellina» (mouse senza Ctrl) o «dita» (telefono, un dito solo).
+  const [hint, setHint] = useState<"wheel" | "touch" | null>(null);
+  const showHint = useCallback((kind: "wheel" | "touch") => {
+    setHint(kind);
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHint(null), 1500);
   }, []);
 
   // La rotellina va agganciata a mano: React la registra come passiva e non si potrebbe fermare lo scorrimento della pagina.
@@ -171,13 +177,11 @@ export function PlanZoom({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) {
-        setWheelHint(true);
-        if (hintTimer.current) clearTimeout(hintTimer.current);
-        hintTimer.current = setTimeout(() => setWheelHint(false), 1500);
+        showHint("wheel");
         return;
       }
       e.preventDefault();
-      setWheelHint(false);
+      setHint(null);
       const rect = el.getBoundingClientRect();
       // Con il trackpad «pizzicato» arriva ctrlKey e passi piccoli: serve più sensibilità.
       const speed = e.ctrlKey ? 0.01 : e.deltaMode === 1 ? 0.05 : 0.0015;
@@ -187,9 +191,17 @@ export function PlanZoom({
         e.clientY - rect.top,
       );
     };
+    // Telefono: un dito lascia scorrere la pagina (touch-action pan-x pan-y); con due dita la pagina sta ferma e si muove la mappa.
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2 && e.cancelable) e.preventDefault();
+    };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomAt]);
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [zoomAt, showHint]);
 
   function local(e: { clientX: number; clientY: number }) {
     const rect = boxRef.current!.getBoundingClientRect();
@@ -251,6 +263,8 @@ export function PlanZoom({
       return;
     }
 
+    // Un dito solo non sposta la mappa: scorre la pagina (lo fa il browser).
+    if (e.pointerType === "touch") return;
     if (!g.moved) {
       if (Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD) return;
       g.moved = true;
@@ -265,6 +279,8 @@ export function PlanZoom({
 
   function onPointerEnd(e: PointerEvent<HTMLDivElement>) {
     if (!pointers.current.delete(e.pointerId)) return;
+    // Il browser ha preso il dito per scorrere la pagina: si ricorda come muovere la mappa.
+    if (e.type === "pointercancel" && e.pointerType === "touch" && pointers.current.size === 0 && !gesture.current.pinch) showHint("touch");
     const g = gesture.current;
     if (g.moved) suppressClick.current = true;
     if (pointers.current.size === 1) {
@@ -329,8 +345,9 @@ export function PlanZoom({
       <div
         ref={boxRef}
         tabIndex={0}
-        aria-label="Pianta: trascina per spostarla, Ctrl e rotellina o due dita per ingrandire"
-        className={`absolute inset-0 touch-none overflow-hidden select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea ${
+        aria-label="Pianta: trascina per spostarla (due dita sul telefono), Ctrl e rotellina o due dita per ingrandire"
+        style={{ touchAction: "pan-x pan-y" }}
+        className={`absolute inset-0 overflow-hidden select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sea ${
           atFit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
         onPointerDown={onPointerDown}
@@ -365,10 +382,10 @@ export function PlanZoom({
         </div>
       </div>
 
-      {wheelHint && (
+      {hint && (
         <div className="no-print pointer-events-none absolute inset-0 grid place-items-center bg-ink/35 text-center" aria-hidden="true">
           <p className="rounded-lg bg-ink/80 px-4 py-2 text-sm font-medium text-white">
-            Per ingrandire la mappa tieni premuto Ctrl (⌘ sul Mac) e usa la rotellina
+            {hint === "wheel" ? "Per ingrandire la mappa tieni premuto Ctrl (⌘ sul Mac) e usa la rotellina" : "Usa due dita per spostare e ingrandire la mappa"}
           </p>
         </div>
       )}

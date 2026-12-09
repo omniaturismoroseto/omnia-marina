@@ -63,7 +63,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   e «Foto dal vero» (`?vista=foto`), entrambe in `PlanView` con le sagome delle barche alla loro misura e la prua verso il pontile (allineate alla prua); per banchine e pontili senza linea propria `refTrace` (linea della darsena, `planUnits`) dice da che parte sta il pontile, altrimenti vince la maggioranza dei posti.
   La linea di ogni pontile (`piers.plan_ax/ay/bx/by`, `plan_width_m`, 0 = banchina) si salva quando lo si traccia nell'editor o
   lo crea il riconoscimento automatico; senza linea la geometria si ricava dai posti. Senza pianta resta la griglia dei pontili.
-  `PlanZoom` (`src/app/(app)/mappa/plan-zoom.tsx`): niente barre né pulsanti di zoom, si trascina e si ingrandisce con rotellina/dita.
+  `PlanZoom` (`src/app/(app)/mappa/plan-zoom.tsx`): niente barre né pulsanti di zoom, si trascina e si ingrandisce con rotellina/dita. Rotellina senza Ctrl e un dito solo
+  (`touch-action: pan-x pan-y`) scorrono la pagina con un avviso; due dita spostano e ingrandiscono (posti dell'editor con `touch-action: none` si trascinano con un dito).
   Ingrandimento massimo: il più grande tra 8 volte la vista intera e `MAX_SCALE` (6 pixel dello schermo per pixel della pianta), così sul telefono si arriva a vedere bene i posti.
   Sfondo e servizi dello schema in `plan_features` (terra, acqua che scava la terra, edificio, verde, servizio = un punto con il tipo
   del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`; colori in `src/lib/plan-style.ts`). Editor in
