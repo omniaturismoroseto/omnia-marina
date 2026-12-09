@@ -301,6 +301,25 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     await expect(create(a, { boatId: a.otherBoatId, startDate: addDays(today, 1), endDate: addDays(today, 2) })).resolves.toBeTruthy();
   });
 
+  it("l'arrivo di un contratto già cominciato si registra nel giorno scelto, tra l'inizio e oggi", async () => {
+    const c = await create(a, {
+      boatId: a.otherBoatId,
+      type: "mensile",
+      startDate: "2021-03-01",
+      endDate: "2021-03-31",
+      instalments: { count: 1, firstDueDate: "2021-03-01", everyMonths: 1 },
+    });
+    const arrive = (on: string | null) => db.transaction((tx) => recordMovement(tx, actor(a), c.id, "arrivo", null, on));
+    await expect(arrive("2021-02-28")).rejects.toThrow(/va dal/);
+    await expect(arrive(addDays(today, 1))).rejects.toThrow(/va dal/);
+    await arrive("2021-03-05");
+    const [after] = await db.select().from(contracts).where(eq(contracts.id, c.id));
+    expect(after.presence).toBe("in_porto");
+    expect(todayRome(after.checkedInAt!)).toBe("2021-03-05");
+    const [move] = await db.select().from(movements).where(eq(movements.contractId, c.id));
+    expect(todayRome(move.at)).toBe("2021-03-05");
+  });
+
   it("un incasso crea la riga di prima nota, non può superare il residuo e si può stornare", async () => {
     const [c] = await db
       .select()

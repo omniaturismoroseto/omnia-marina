@@ -147,6 +147,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   ed è il più basso libero dell'anno (`src/lib/contract-numbers.ts`, `assignContractNumber`). «Torna in bozza» (`revertToDraft`) libera
   numero e addebiti mai incassati; i buchi (`contractNumberGaps`) si segnalano in elenco contratti e cruscotto finché non vengono ripresi.
   Solo le bozze si modificano (`/contratti/[id]/modifica`, `updateDraftContract`). Mostrare i numeri con `contractNumberLabel`.
+  Dopo il salvataggio o l'attivazione (`?attivato=1`) di un contratto già cominciato e con la barca attesa, la scheda chiede se è già in porto
+  (`ArrivalQuestion`): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
+  a mezzogiorno di quel giorno).
 - Contratto stampato (`/contratti/[id]/stampa`): gli articoli 1-3 (oggetto, canone, spese) li compone la pagina con i dati
   del contratto, ma le parti fisse (titolo, apertura, Locatore, «cede in locazione», testi degli articoli 1-3, firme) sono
   `marinas.contract_texts` per chiave di `CONTRACT_PARTS` (`src/lib/contract-texts.ts`, campi tra graffe, si salvano solo quelle diverse dal

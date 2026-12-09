@@ -457,11 +457,23 @@ type MovementKind = "arrivo" | "partenza" | "uscita" | "rientro";
  * - partenza: la barca lascia definitivamente il posto. Se parte in anticipo il periodo
  *   viene accorciato a oggi, così il posto torna subito disponibile.
  */
-export async function recordMovement(tx: Tx, actor: Actor, contractId: string, kind: MovementKind, note: string | null = null) {
+export async function recordMovement(
+  tx: Tx,
+  actor: Actor,
+  contractId: string,
+  kind: MovementKind,
+  note: string | null = null,
+  // Solo per l'arrivo: giorno vero dell'arrivo (AAAA-MM-GG), tra l'inizio del contratto e oggi; vuoto = adesso.
+  arrivedOn: string | null = null,
+) {
   const c = await loadContract(tx, actor.marinaId, contractId);
   if (c.status !== "attivo") throw new DomainError("Il contratto non è attivo.");
-  const now = new Date();
-  const today = todayRome(now);
+  const today = todayRome(new Date());
+  if (arrivedOn && kind !== "arrivo") throw new DomainError("La data si sceglie solo per l'arrivo.");
+  if (arrivedOn && (arrivedOn < c.startDate || arrivedOn > today))
+    throw new DomainError(`Il giorno dell'arrivo va dal ${formatDate(c.startDate)} a oggi.`, "arrivedOn");
+  // Arrivo in un giorno passato: a mezzogiorno di quel giorno (l'ora vera non si conosce). Altrimenti adesso.
+  const now = arrivedOn && arrivedOn !== today ? new Date(`${arrivedOn}T11:00:00Z`) : new Date();
 
   const allowed: Record<MovementKind, string[]> = {
     arrivo: ["atteso"],
@@ -473,7 +485,7 @@ export async function recordMovement(tx: Tx, actor: Actor, contractId: string, k
 
   if (kind === "arrivo") {
     if (c.startDate > today) throw new DomainError(`L'arrivo è previsto per il ${formatDate(c.startDate)}.`);
-    await tx.update(contracts).set({ presence: "in_porto", checkedInAt: now, updatedAt: now }).where(eq(contracts.id, c.id));
+    await tx.update(contracts).set({ presence: "in_porto", checkedInAt: now, updatedAt: new Date() }).where(eq(contracts.id, c.id));
   } else if (kind === "uscita") {
     await tx.update(contracts).set({ presence: "fuori", updatedAt: now }).where(eq(contracts.id, c.id));
   } else if (kind === "rientro") {

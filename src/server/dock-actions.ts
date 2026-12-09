@@ -14,6 +14,7 @@ const movementSchema = z.object({
   contractId: f.id(),
   kind: f.choice(["arrivo", "partenza", "uscita", "rientro"]),
   note: f.optText(),
+  arrivedOn: f.optDate(),
 });
 
 // Arrivo, partenza, uscita in mare o rientro di una barca. Lo possono registrare tutti i ruoli.
@@ -23,7 +24,7 @@ export async function registerMovement(_prev: FormState, formData: FormData): Pr
   if (!parsed.ok) return parsed.state;
   try {
     await db.transaction((tx) =>
-      recordMovement(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, parsed.data.contractId, parsed.data.kind, parsed.data.note),
+      recordMovement(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, parsed.data.contractId, parsed.data.kind, parsed.data.note, parsed.data.arrivedOn),
     );
   } catch (err) {
     return toFormState(err);
