@@ -214,6 +214,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   il comando unico** di «Pubblicare» in `COME-LAVORIAMO.md` (prima `git pull`, poi pubblica solo se il pull riesce), in un
   unico blocco da copiare: mai `git pull` e pubblicazione come comandi separati. Se l'utente è in Google Cloud Shell (bash,
 `~/omnia-marina`) dagli la versione bash dello stesso comando unico, anch'essa in `COME-LAVORIAMO.md`.
+- Domande dell'utente: quando l'utente fa una **domanda** (es. «perché…?», «si può…?», «possiamo migliorare…?»), prima si
+  risponde e si propongono le possibilità (con pro e contro e una raccomandazione), poi si decide insieme: **non si modifica
+  niente finché l'utente non sceglie**. Si passa subito alle modifiche solo quando l'utente chiede esplicitamente di farle.
 - Consegna: aprire sempre la pull request, dare il comando unico per PowerShell e chiedere l'unione con un **pulsante in chat**
   (domanda a scelta: «Unisci» / «Non ancora»), non con una domanda da scrivere; con «Unisci» unire la pull request (prima
   allineando il ramo a `main` se è cambiato).
