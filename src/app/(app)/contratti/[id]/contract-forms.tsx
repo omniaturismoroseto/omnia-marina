@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { itemHasPeriod, ITEM_KINDS, SERVICE_ITEM_KIND, SERVICE_VAT_RATES } from "@/lib/contract-items";
-import { annualEnd, isValidISODate } from "@/lib/dates";
+import { annualEnd, formatDate, isValidISODate } from "@/lib/dates";
 import { formatMoney, moneyInput } from "@/lib/format";
 import { CONTRACT_ITEM_LABEL } from "@/lib/labels";
 import type { ListExtra } from "@/server/list-extras";
 import type { PlanMapData } from "@/server/plan-map";
+import { registerMovement } from "@/server/dock-actions";
 import { ParkingPicker } from "../parking-picker";
 import {
   activateContractAction,
@@ -17,6 +18,72 @@ import {
   revertToDraftAction,
   updateContractMeta,
 } from "@/server/contract-actions";
+
+/**
+ * Domanda dopo aver salvato o attivato un contratto che è già cominciato: la barca è già in porto? Con «Sì» registra subito
+ * l'arrivo (niente secondo passaggio in banchina); se il contratto è iniziato prima di oggi si sceglie il giorno dell'arrivo:
+ * quello di inizio del contratto o un altro. «No» chiude la domanda e la barca resta attesa.
+ */
+export function ArrivalQuestion({ contractId, startDate, today }: { contractId: string; startDate: string; today: string }) {
+  const [hidden, setHidden] = useState(false);
+  const [when, setWhen] = useState<"inizio" | "altro">("inizio");
+  const [other, setOther] = useState(today);
+  const past = startDate < today;
+  const close = () => {
+    setHidden(true);
+    // Ricaricando la pagina la domanda non torna.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("attivato");
+    url.searchParams.delete("buco");
+    window.history.replaceState(null, "", url);
+  };
+  if (hidden) return null;
+  return (
+    <div className="rounded-lg border border-sea/30 bg-sea-soft/60 p-4">
+      <Form action={registerMovement} onSuccess={close} className="space-y-3">
+        <input type="hidden" name="contractId" value={contractId} />
+        <input type="hidden" name="kind" value="arrivo" />
+        {past && <input type="hidden" name="arrivedOn" value={when === "inizio" ? startDate : other} />}
+        <p className="text-[15px] font-semibold text-ink">La barca è già arrivata in porto?</p>
+        <p className="text-sm text-muted">
+          Se è già qui registro subito l&apos;arrivo, così non serve farlo dopo dalla banchina. Se non è ancora arrivata resta «attesa».
+        </p>
+        {past && (
+          <fieldset className="space-y-2 text-sm">
+            <legend className="mb-1 font-medium text-ink">Quando è arrivata?</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="when" checked={when === "inizio"} onChange={() => setWhen("inizio")} />
+              Il giorno di inizio del contratto ({formatDate(startDate)})
+            </label>
+            <label className="flex flex-wrap items-center gap-2">
+              <input type="radio" name="when" checked={when === "altro"} onChange={() => setWhen("altro")} />
+              Un altro giorno:
+              <input
+                type="date"
+                className="input w-auto py-1"
+                aria-label="Giorno dell'arrivo"
+                min={startDate}
+                max={today}
+                value={other}
+                onChange={(e) => {
+                  setOther(e.target.value);
+                  setWhen("altro");
+                }}
+              />
+            </label>
+          </fieldset>
+        )}
+        <FormMessage />
+        <div className="flex flex-wrap gap-2">
+          <Submit>{past ? "Sì, registra l'arrivo" : "Sì, è arrivata oggi"}</Submit>
+          <button type="button" className="btn btn-secondary" onClick={close}>
+            No, non è ancora arrivata
+          </button>
+        </div>
+      </Form>
+    </div>
+  );
+}
 
 export function ActivateForm({ contractId, firstDueDate }: { contractId: string; firstDueDate: string }) {
   const [instalments, setInstalments] = useState(1);

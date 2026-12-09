@@ -216,6 +216,7 @@ export const GUIDE: GuideSection[] = [
         title: "Attivare e stampare",
         items: [
           "«Attiva il contratto»: scegli il numero di rate, la scadenza della prima e la cadenza. Il contratto prende il numero e nascono gli addebiti nello scadenziario.",
+          "Se il contratto attivato è già cominciato (inizia oggi o prima), compare la domanda «La barca è già arrivata in porto?»: «Sì» registra subito l'arrivo, così non serve farlo dopo dalla banchina; se il contratto è iniziato prima di oggi scegli il giorno dell'arrivo (quello di inizio del contratto o un altro). «No, non è ancora arrivata» chiude la domanda e la barca resta in arrivo.",
           "«Stampa» apre il contratto pronto da firmare; per avere il file scegli «Salva come PDF» nella finestra di stampa. Poi segna la data in «Firmato il».",
           "In cima al contratto stampato il riquadro «In sintesi» riassume posto, barca, periodo, scadenza dell'assicurazione, importi e rate: i dati arrivano dalle schede, quindi se lì manca qualcosa compare «—».",
         ],

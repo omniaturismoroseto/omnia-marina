@@ -19,7 +19,7 @@ import { listCharges } from "@/server/charges";
 import { extrasForDate } from "@/server/list-extras";
 import { loadPlanMap } from "@/server/plan-map";
 import { latestConsents } from "@/server/owners";
-import { ActivateForm, AddContractItemForm, CancelContractButton, ContractMetaForm, RemoveContractItemButton, RevertToDraftButton } from "./contract-forms";
+import { ActivateForm, ArrivalQuestion, AddContractItemForm, CancelContractButton, ContractMetaForm, RemoveContractItemButton, RevertToDraftButton } from "./contract-forms";
 import { visibleUser } from "@/lib/account-manager";
 
 export const metadata: Metadata = { title: "Contratto" };
@@ -116,6 +116,13 @@ export default page(async function ContractPage({ params, searchParams }: { para
             </Notice>
           )}
           {edited && c.status === "bozza" && <Notice tone="ok">Bozza aggiornata.</Notice>}
+        </div>
+      )}
+
+      {/* Appena salvato o attivato un contratto già cominciato: la barca è già in porto? */}
+      {activated && c.status === "attivo" && c.presence === "atteso" && c.startDate <= today && (
+        <div className="mb-5">
+          <ArrivalQuestion contractId={id} startDate={c.startDate} today={today} />
         </div>
       )}
 
