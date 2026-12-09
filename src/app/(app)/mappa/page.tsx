@@ -177,6 +177,17 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         extendBounds(drawing.bounds, [...features, ...parking.map((p) => ({ points: [{ x: p.x, y: p.y }] }))], plan.width!, plan.height!)
     : null;
   const view = drawing && one(sp.vista) === "foto" ? "foto" : "schema";
+  // Sul telefono la mappa intera è piccola: all'apertura si inquadrano i posti (con un po' di margine), poi si allontana con due dita.
+  const origin = view === "schema" && schemaBounds && !baseUrl ? schemaBounds : { x: 0, y: 0 };
+  const placed = allBerths.filter((b) => b.planX !== null && b.planY !== null);
+  const berthFocus = (() => {
+    if (placed.length === 0) return null;
+    const xs = placed.map((b) => b.planX!);
+    const ys = placed.map((b) => b.planY!);
+    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const pad = Math.max(maxX - minX, maxY - minY) * 0.12 + (plan.pxPerMeter ?? 1) * 15;
+    return { x: minX - pad - origin.x, y: minY - pad - origin.y, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad };
+  })();
   const vista = view === "foto" ? "foto" : null;
   // Con la pianta il riquadro del posto si apre sopra la mappa (su schermi grandi): niente salto di pagina.
   const hrefFor = (berthId: string) => `/mappa${qs({ data: date === today ? null : date, vista, posto: berthId })}${drawing ? "" : "#dettaglio"}`;
@@ -245,6 +256,8 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
                 <PlanZoom
                   key={view}
                   fillScreen
+                  focus={berthFocus}
+                  focusWhenTall
                   width={view === "schema" ? schemaBounds!.width : plan.width!}
                   height={view === "schema" ? schemaBounds!.height : plan.height!}
                 >

@@ -21,6 +21,9 @@ const MAX_SCALE = 6;
 // Spostamento (in pixel dello schermo) oltre il quale un tocco diventa un trascinamento e non apre il posto.
 const DRAG_THRESHOLD = 6;
 
+// Larghezza (px) sotto la quale il riquadro è quello di un telefono.
+const NARROW = 640;
+
 type View = { x: number; y: number; s: number };
 type Size = { w: number; h: number };
 
@@ -39,6 +42,7 @@ export function PlanZoom({
   fillScreen = false,
   arrowKeys = true,
   focus = null,
+  focusWhenTall = false,
 }: {
   width: number;
   height: number;
@@ -49,10 +53,16 @@ export function PlanZoom({
   arrowKeys?: boolean;
   // Zona della pianta (in pixel della foto) da inquadrare all'apertura al posto della foto intera, es. un pontile.
   focus?: { x: number; y: number; width: number; height: number } | null;
+  // true: la zona `focus` si inquadra solo sul telefono (riquadro più stretto di NARROW); altrimenti si vede la foto intera.
+  focusWhenTall?: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const outerRef = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState<number | null>(null);
+  const focusRef = useRef(focus);
+  useLayoutEffect(() => {
+    focusRef.current = focus;
+  });
 
   // Altezza = dal punto in cui comincia la mappa al fondo della finestra (meno la barra in basso sul telefono).
   useLayoutEffect(() => {
@@ -65,12 +75,16 @@ export function PlanZoom({
       let h = window.innerHeight - top - gap;
       // Se sopra la mappa c'è molto (telefono): alta quasi quanto lo schermo, la si porta in vista scorrendo.
       if (h < window.innerHeight * 0.6) h = window.innerHeight - gap - 70;
+      // Telefono (riquadro stretto) con una zona da inquadrare: alto quanto serve a quella zona, senza fasce vuote sopra e sotto.
+      const zone = focusRef.current;
+      const w = el.clientWidth;
+      if (focusWhenTall && zone && zone.width > 0 && w > 0 && w < NARROW) h = Math.min(h, Math.max(w * (zone.height / zone.width), w * 0.9));
       setFillHeight(Math.max(320, Math.round(h)));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [fillScreen]);
+  }, [fillScreen, focusWhenTall]);
   const [box, setBox] = useState<Size | null>(null);
   const [view, setView] = useState<View | null>(null);
   // Finché l'utente non ingrandisce o sposta, la foto resta adattata allo schermo anche se cambia la finestra.
@@ -106,13 +120,13 @@ export function PlanZoom({
   const focusKey = focus ? `${focus.x},${focus.y},${focus.width},${focus.height}` : "";
   const fit = useCallback(
     (size: Size) => {
-      if (!focus || focus.width <= 0 || focus.height <= 0) return bound({ x: 0, y: 0, s: 0 }, size);
+      if (!focus || focus.width <= 0 || focus.height <= 0 || (focusWhenTall && size.w >= NARROW)) return bound({ x: 0, y: 0, s: 0 }, size);
       const s = Math.min(size.w / focus.width, size.h / focus.height);
       return bound({ s, x: size.w / 2 - (focus.x + focus.width / 2) * s, y: size.h / 2 - (focus.y + focus.height / 2) * s }, size);
     },
     // focusKey al posto di focus: un oggetto nuovo con la stessa zona non deve rifare l'inquadratura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bound, focusKey],
+    [bound, focusKey, focusWhenTall],
   );
 
   // Zona inquadrata l'ultima volta: cambiandola si torna a inquadrarla (vedi la misura qui sotto).
