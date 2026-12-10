@@ -17,11 +17,12 @@ import {
   type Point,
 } from "@/lib/plan";
 import { buildDrawing } from "@/lib/plan-drawing";
+import { fitBerths } from "@/lib/plan-fit";
 import { pathOf, type PlanFeature } from "@/lib/plan-features";
 import { PIER, SHAPE, WATER } from "@/lib/plan-style";
 import { Field, Form, FormMessage, Submit } from "@/components/form";
 import { compareCodes } from "@/lib/berth-codes";
-import { alignRows, stretchRows, type AlignEnds } from "@/lib/plan-align";
+import { alignRows, BERTH_MIN_SHARE, stretchRows, type AlignEnds } from "@/lib/plan-align";
 import { estimateTrace, fitTrace } from "@/lib/plan-extend";
 import { assignModules } from "@/lib/plan-modules";
 import { MAX_BERTHS_PER_SIDE, planBerths } from "@/lib/plan-analysis";
@@ -343,6 +344,23 @@ export function PlanEditor({
       pxPerMeter,
     );
   }, [pxPerMeter, piers, berths, traces, bows]);
+  // Dove la fila è più corta della somma delle larghezze massime (banchina vera più corta) i posti si disegnano stretti.
+  const fitNow = useMemo(
+    () =>
+      drawingNow && pxPerMeter
+        ? fitBerths(
+            drawingNow.units,
+            berths.flatMap((b) =>
+              b.x !== null && b.y !== null
+                ? [{ id: b.id, x: b.x, y: b.y, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm, boat: null }]
+                : [],
+            ),
+            pxPerMeter,
+            { widthOnly: true },
+          )
+        : null,
+    [drawingNow, berths, pxPerMeter],
+  );
   const liveDrawing = baseUrl ? null : drawingNow;
   const schemaAvailable = Boolean(baseUrl || liveDrawing);
 
@@ -807,13 +825,15 @@ export function PlanEditor({
   }
 
   // Allunga (metri > 0) o accorcia il gruppo scelto lungo il pontile: cambia la distanza tra i posti, non le loro misure.
-  // «Lunghezza ±»: i posti restano in fila (ogni fila dritta, nello stesso ordine) e non si sovrappongono mai (stretchRows).
+  // «Lunghezza ±»: i posti restano in fila (ogni fila dritta, nello stesso ordine). Accorciando si può scendere sotto la somma delle
+  // larghezze massime (la banchina vera è più corta): i posti si disegnano stretti (fitBerths), fino al 40% della loro larghezza.
   function stretch(meters: number) {
     if (!selected || !pxPerMeter || group.length < 2) return;
     const result = stretchRows(
       group.map((b) => ({ id: b.id, code: b.code, x: b.x!, y: b.y!, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm })),
       pxPerMeter,
       meters,
+      BERTH_MIN_SHARE,
     );
     if (!result) return;
     const at = new Map(result.placements.map((p) => [p.id, p]));
@@ -1089,7 +1109,10 @@ export function PlanEditor({
               )}
               {berths.map((b) => {
                 if (b.x === null || b.y === null) return null;
-                const { w, l } = sizeOf(b);
+                let { w, l } = sizeOf(b);
+                const fitted = fitNow?.places.get(b.id);
+                if (fitted?.alongside) l = fitted.alongPx;
+                else if (fitted) w = fitted.alongPx;
                 const active =
                   b.id === selectedId ||
                   groupIds.has(b.id) ||
@@ -1627,8 +1650,9 @@ export function PlanEditor({
                         ))}
                       </div>
                       <p className="hint mt-1">
-                        Allunga o accorcia cambiando lo spazio tra i posti; le
-                        misure dei posti restano le stesse.
+                        Allunga o accorcia cambiando lo spazio tra i posti. Se la
+                        banchina è più corta delle larghezze massime i posti si
+                        disegnano più stretti; le misure dei posti restano le stesse.
                       </p>
                     </div>
                   )}

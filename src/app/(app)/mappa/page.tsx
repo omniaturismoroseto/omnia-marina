@@ -15,7 +15,7 @@ import { buildDrawing } from "@/lib/plan-drawing";
 import { planUnits } from "@/lib/plan-units";
 import { drawingOrder, extendBounds } from "@/lib/plan-features";
 import { serviceTitle } from "@/lib/port-services";
-import { PlanView } from "./plan-view";
+import { fitPlanBerths, PlanView } from "./plan-view";
 import { PlanZoom } from "./plan-zoom";
 import { ScrollIntoViewOnPhone } from "./scroll-into-view";
 import { BerthPanel } from "./berth-panel";
@@ -151,10 +151,11 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
   const offPlan = allBerths.filter((b) => b.planX === null);
   const hasPlan = plan.width !== null && plan.height !== null && plan.pxPerMeter !== null && offPlan.length < allBerths.length;
   // Con la pianta disposta lo schema è il disegno del porto ricavato dalla foto; senza, la griglia dei pontili.
+  const units = planUnits(board, allBerths);
   const drawing = hasPlan
     ? buildDrawing(
         // Una striscia per pontile, o per tratto nei pontili uniti.
-        planUnits(board, allBerths).map((p) => ({
+        units.map((p) => ({
           id: p.id,
           name: p.pierName,
           trace: p.trace,
@@ -169,6 +170,9 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         plan.pxPerMeter!,
       )
     : null;
+  // Banchine e pontili dove le barche assegnate non ci stanno (sulla mappa hanno il bordo rosso).
+  const fullUnits = drawing ? fitPlanBerths(drawing, allBerths, plan.pxPerMeter!).fullUnits : new Set<string>();
+  const fullNames = units.filter((u) => fullUnits.has(u.id)).map((u) => u.name);
   // Lo schema mostra tutto il porto disegnato: posti, pontili e sfondo.
   // Con la base disegnata lo schema mostra tutta la base, che ha l'inquadratura della foto.
   const schemaBounds = drawing
@@ -249,6 +253,13 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
               </li>
             ))}
           </ul>
+
+          {fullNames.length > 0 && (
+            <p role="status" className="mb-4 rounded-md border border-[#c0392b]/40 bg-[#fbe9e7] px-3 py-2 text-sm text-[#8e2a1f]">
+              Le barche assegnate non stanno in {fullNames.join(", ")}: sulla mappa i posti hanno il bordo rosso e sono stretti in
+              proporzione. Controlla la lunghezza della banchina sulla pianta o le barche assegnate.
+            </p>
+          )}
 
           {drawing ? (
             // data-wide: la mappa usa tutta la larghezza della pagina (vedi il layout).

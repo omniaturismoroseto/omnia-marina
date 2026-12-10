@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignRows, stretchRows, type AlignBerth } from "@/lib/plan-align";
+import { BERTH_MIN_SHARE, alignRows, stretchRows, type AlignBerth } from "@/lib/plan-align";
 
 // 10 px per metro; posti da 10 × 4 m (100 × 40 px), pontile orizzontale (posti a 0°).
 const b = (code: string, x: number, y: number, angle = 0): AlignBerth => ({ id: code, code, x, y, angle, lengthCm: 1000, beamCm: 400 });
@@ -91,6 +91,16 @@ describe("allunga o accorcia la fila", () => {
     const out = stretchRows(row, 10, -30)!;
     const xs = out.placements.map((p) => p.x).sort((p, q) => p - q);
     for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(40);
+  });
+
+  it("i posti barca si stringono fino al 40% della loro larghezza, non oltre", () => {
+    const out = stretchRows(row, 10, -100, BERTH_MIN_SHARE)!;
+    const xs = out.placements.map((p) => p.x).sort((p, q) => p - q);
+    // Passo minimo: 40% di 4 m = 1,6 m (16 px); sotto i 40 px della larghezza massima.
+    for (let i = 1; i < xs.length; i++) {
+      expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(15.9);
+      expect(xs[i] - xs[i - 1]).toBeLessThan(40);
+    }
   });
 
   it("due file restano due file", () => {
