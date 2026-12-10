@@ -10,6 +10,7 @@ const ICONS = {
   ArrowDownToLine: "vertical_align_bottom",
   ArrowLeftRight: "swap_horiz",
   ArrowRight: "arrow_forward",
+  ArrowUpDown: "swap_vert",
   ArrowUp: "arrow_upward",
   ArrowUpFromLine: "vertical_align_top",
   Banknote: "payments",

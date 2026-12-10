@@ -57,6 +57,7 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
         bx: piers.planBx,
         by: piers.planBy,
         widthM: piers.planWidthM,
+        bowFlipped: piers.bowFlipped,
       })
       .from(piers)
       .where(eq(piers.marinaId, ctx.marinaId))
@@ -91,9 +92,10 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
       id: p.id,
       name: p.name,
       trace: traceFromColumns({ planAx: p.ax, planAy: p.ay, planBx: p.bx, planBy: p.by, planWidthM: p.widthM }),
+      bowFlipped: p.bowFlipped,
       sections: sectionRows
         .filter((sec) => sec.pierId === p.id)
-        .map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec) })),
+        .map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec), bowFlipped: sec.bowFlipped })),
     })),
     berthRows,
   );
@@ -174,6 +176,7 @@ export default page(async function PlanSettingsPage({ searchParams }: { searchPa
           name: unit.pierName,
           trace: unit.trace,
           refTrace: unit.refTrace,
+          bowFlipped: unit.bowFlipped,
           berths: unit.berths.flatMap((b) =>
             b.x !== null && b.y !== null
               ? [

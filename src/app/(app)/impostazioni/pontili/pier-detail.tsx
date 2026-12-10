@@ -17,10 +17,10 @@ import { BulkCodesForm, BulkDeleteForm, BulkEditForm, BulkSectionForm, MoveToSec
 import { Drawer } from "./drawer";
 import { STATE_CELL, STATE_ORDER, stateCounts } from "./states";
 import { moduleKey, type ManagerBerth, type ManagerCategory, type ManagerPier, type ManagerUnit } from "./types";
-import { ArrangeForm, ModuleNameForm, NewSectionForm, NumberingForm, RenameSectionForm, SplitSectionForm } from "./unit-tools";
+import { ArrangeForm, BowForm, ModuleNameForm, NewSectionForm, NumberingForm, RenameSectionForm, SplitSectionForm } from "./unit-tools";
 
-type Bulk = "codes" | "numbers" | "move" | "section" | "delete";
-type UnitAction = "arrange" | "rename" | "split";
+type Bulk = "codes" | "numbers" | "bow" | "move" | "section" | "delete";
+type UnitAction = "arrange" | "rename" | "split" | "bow";
 
 const unitKey = (u: ManagerUnit) => u.sectionId ?? "pontile";
 
@@ -104,6 +104,9 @@ export function PierDetail({
   const [creatingSection, setCreatingSection] = useState(false);
   const byCategory = categories.map((cat) => ({ cat, n: all.filter((b) => b.categoryId === cat.id).length })).filter((x) => x.n > 0);
   const codes = useMemo(() => [...existingCodes], [existingCodes]);
+  // Banchine e pontili (o la darsena, per i posti fuori dalle strutture) dei posti indicati: «Gira la prua delle barche».
+  const bowNames = (list: ManagerBerth[]) =>
+    units.filter((u) => u.berths.some((b) => list.some((x) => x.id === b.id))).map((u) => (u.sectionId ? u.title : pier.name));
   const sameUnit = units.find((u) => selected.length > 0 && selected.every((b) => u.berths.some((x) => x.id === b.id)));
 
   // Il posto trovato si porta in vista.
@@ -361,6 +364,7 @@ export function PierDetail({
                         items={[
                           u.sectionId && { label: "Nome e tipo", onClick: () => toggle("rename") },
                           u.berths.length > 0 && { label: "Disposizione dei posti", onClick: () => toggle("arrange") },
+                          hasPlan && u.berths.length > 0 && { label: "Gira la prua delle barche", onClick: () => toggle("bow") },
                           { label: "Aggiungi posti qui", onClick: () => setAdd({ sectionId: u.sectionId }) },
                           u.sectionId && { label: "Rendi darsena a sé", onClick: () => toggle("split") },
                         ]}
@@ -380,6 +384,7 @@ export function PierDetail({
                       </button>
                       {open === "arrange" && <ArrangeForm pierId={pier.id} sectionId={u.sectionId} hasPlan={hasPlan} />}
                       {open === "rename" && u.sectionId && <RenameSectionForm sectionId={u.sectionId} label={u.label} kind={u.kind ?? "banchina"} onDone={() => setUnitAction(null)} />}
+                      {open === "bow" && <BowForm pierId={pier.id} berthIds={u.berths.map((b) => b.id)} names={[u.title]} />}
                       {open === "split" && u.sectionId && <SplitSectionForm sectionId={u.sectionId} code={u.label.slice(0, 4).toUpperCase()} name={`${pier.name} ${u.label}`} />}
                     </div>
                   )}
@@ -438,6 +443,11 @@ export function PierDetail({
                     <button type="button" className={action} onClick={() => setBulk("numbers")}>
                       Inverti la numerazione…
                     </button>
+                    {hasPlan && (
+                      <button type="button" className={action} onClick={() => setBulk("bow")}>
+                        Gira la prua delle barche…
+                      </button>
+                    )}
                     {onShowMap && (
                       <button type="button" className={action} onClick={() => onShowMap(null)}>
                         Vedi sulla mappa
@@ -484,6 +494,15 @@ export function PierDetail({
               <summary className="cursor-pointer text-sm font-semibold text-ink">Disposizione dei posti</summary>
               <div className="mt-3">
                 <ArrangeForm pierId={pier.id} sectionId={null} hasPlan={hasPlan} />
+              </div>
+            </details>
+          )}
+
+          {!multi && hasPlan && all.length > 0 && (
+            <details className="rounded-md border border-line-soft p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Prua delle barche sulla mappa</summary>
+              <div className="mt-3">
+                <BowForm pierId={pier.id} berthIds={all.map((b) => b.id)} names={[pier.name]} />
               </div>
             </details>
           )}
@@ -552,6 +571,11 @@ export function PierDetail({
           <MenuItem onClick={() => pickFromMenu(() => setBulk("numbers"))}>
             Inverti la numerazione…
           </MenuItem>
+          {hasPlan && (
+            <MenuItem onClick={() => pickFromMenu(() => setBulk("bow"))}>
+              Gira la prua delle barche…
+            </MenuItem>
+          )}
           {onShowMap && (
             <MenuItem onClick={() => pickFromMenu(() => onShowMap?.(null))}>
             Vedi sulla mappa
@@ -577,7 +601,7 @@ export function PierDetail({
       {bulk && selected.length > 0 && (
         <Drawer
           title={
-            { codes: "Cambia i codici", numbers: "Inverti la numerazione", move: "Sposta in un'altra banchina o pontile", section: "Nuova banchina o pontile con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
+            { codes: "Cambia i codici", numbers: "Inverti la numerazione", bow: "Gira la prua delle barche", move: "Sposta in un'altra banchina o pontile", section: "Nuova banchina o pontile con i posti scelti", delete: "Elimina i posti scelti" }[bulk]
           }
           subtitle={`${selected.length === 1 ? "1 posto" : `${selected.length} posti`}: ${pickedSummary(selected)}`}
           onClose={() => setBulk(null)}
@@ -590,6 +614,7 @@ export function PierDetail({
             ) : (
               <p className="text-sm text-bad">I posti scelti sono in banchine o pontili diversi: la numerazione si gira una struttura per volta.</p>
             ))}
+          {bulk === "bow" && <BowForm pierId={pier.id} berthIds={selected.map((b) => b.id)} names={bowNames(selected)} />}
           {bulk === "move" && (
             <MoveToSectionForm pierId={pier.id} berths={selected} sections={pier.sections} onDone={() => setBulk(null)} />
           )}

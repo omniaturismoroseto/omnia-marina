@@ -492,6 +492,9 @@ export const piers = pgTable(
     planBx: real("plan_bx"),
     planBy: real("plan_by"),
     planWidthM: real("plan_width_m"),
+    // Acceso: sulla mappa le barche dei posti fuori dalle strutture hanno la prua dall'altra parte rispetto a quella calcolata
+    // (il pontile sta dall'altro lato). Non cambia numeri né posizioni dei posti.
+    bowFlipped: boolean("bow_flipped").notNull().default(false),
   },
   (t) => [uniqueIndex("piers_marina_code_uq").on(t.marinaId, t.code)],
 );
@@ -519,6 +522,8 @@ export const pierSections = pgTable(
     planBx: real("plan_bx"),
     planBy: real("plan_by"),
     planWidthM: real("plan_width_m"),
+    // Come in piers: prua delle barche girata a mano rispetto a quella calcolata.
+    bowFlipped: boolean("bow_flipped").notNull().default(false),
   },
   (t) => [index("pier_sections_pier_idx").on(t.pierId)],
 );

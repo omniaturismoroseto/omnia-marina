@@ -90,7 +90,8 @@ export async function loadPlanMap(marinaId: string): Promise<PlanMapData | null>
         id: p.id,
         name: p.name,
         trace: traceFromColumns(p),
-        sections: sectionRows.filter((sec) => sec.pierId === p.id).map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec) })),
+        bowFlipped: p.bowFlipped,
+        sections: sectionRows.filter((sec) => sec.pierId === p.id).map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec), bowFlipped: sec.bowFlipped })),
       })),
       placed,
     ).map((unit) => ({
@@ -98,6 +99,7 @@ export async function loadPlanMap(marinaId: string): Promise<PlanMapData | null>
       name: unit.pierName,
       trace: unit.trace,
       refTrace: unit.refTrace,
+      bowFlipped: unit.bowFlipped,
       berths: unit.berths.map((b) => ({ id: b.id, side: b.side, x: b.planX, y: b.planY, angle: b.planAngle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm })),
     })),
     berths: placed.map(({ id, code, planX, planY, planAngle, lengthCm, beamCm }) => ({ id, code, planX, planY, planAngle, lengthCm, beamCm })),

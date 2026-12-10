@@ -38,6 +38,11 @@ const layoutSchema = z.object({
     )
     .max(500)
     .default([]),
+  // Prua delle barche girata a mano, per struttura (id del tratto o del pontile), cambiata in questa sessione dell'editor.
+  bows: z
+    .array(z.object({ pierId: z.uuid(), flipped: z.boolean() }))
+    .max(500)
+    .default([]),
 });
 
 export type PlanLayoutInput = z.infer<typeof layoutSchema>;
@@ -47,7 +52,7 @@ export async function savePlanLayout(input: z.input<typeof layoutSchema>): Promi
   const ctx = await requireMarina(["admin"]);
   const parsed = layoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: "Dati della pianta non validi." };
-  const { pxPerMeter, placements, traces } = parsed.data;
+  const { pxPerMeter, placements, traces, bows } = parsed.data;
 
   const [marina] = await db.select({ width: marinas.planWidth, height: marinas.planHeight }).from(marinas).where(eq(marinas.id, ctx.marinaId));
   if (!marina?.width || !marina.height) return { ok: false, message: "Carica prima la foto del porto." };
@@ -86,6 +91,15 @@ export async function savePlanLayout(input: z.input<typeof layoutSchema>): Promi
         .where(and(eq(pierSections.id, t.pierId), eq(pierSections.marinaId, ctx.marinaId)))
         .returning({ id: pierSections.id });
       if (section.length === 0) await tx.update(piers).set(line).where(and(eq(piers.id, t.pierId), eq(piers.marinaId, ctx.marinaId)));
+    }
+    for (const bow of bows) {
+      // Come per le linee: l'id è di un tratto o di un pontile del porto.
+      const section = await tx
+        .update(pierSections)
+        .set({ bowFlipped: bow.flipped })
+        .where(and(eq(pierSections.id, bow.pierId), eq(pierSections.marinaId, ctx.marinaId)))
+        .returning({ id: pierSections.id });
+      if (section.length === 0) await tx.update(piers).set({ bowFlipped: bow.flipped }).where(and(eq(piers.id, bow.pierId), eq(piers.marinaId, ctx.marinaId)));
     }
     const placed = placements.filter((p) => p.position).length;
     await audit(ctx, "modifica", "pianta del porto", ctx.marinaId, `${placed} posti disposti sulla foto`, tx);

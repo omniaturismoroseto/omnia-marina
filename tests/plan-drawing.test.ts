@@ -39,6 +39,28 @@ describe("schema disegnato del porto", () => {
     expect(d.piers[0].label.anchor).toBe("start");
   });
 
+  it("prua girata a mano: le barche si girano, la linea tracciata resta dov'è", () => {
+    const pier: DrawingPier = { id: "p", name: "Pontile A", trace: { a, b, widthM: 2 }, bowFlipped: true, berths: placed(twoSides, a, b) };
+    const d = buildDrawing([pier], M)!;
+    expect(d.stern.get("s1")).toBe(-1);
+    expect(d.stern.get("d1")).toBe(1);
+    const box = bbox(d.piers[0].outline);
+    expect(box.minY).toBeCloseTo(490);
+    expect(box.maxY).toBeCloseTo(510);
+  });
+
+  it("prua girata a mano su una banchina senza linea: barche e terra passano dall'altra parte", () => {
+    const quay = [berth("t1", "sx", 0), berth("t2", "sx", 1), berth("t3", "sx", 2)];
+    const berths = placed(quay, a, b, 0);
+    const normal = buildDrawing([{ id: "q", name: "Banchina", trace: null, berths }], M)!;
+    const flipped = buildDrawing([{ id: "q", name: "Banchina", trace: null, bowFlipped: true, berths }], M)!;
+    for (const id of ["t1", "t2", "t3"]) expect(flipped.stern.get(id)).toBe(-normal.stern.get(id)!);
+    const before = bbox(normal.piers[0].outline);
+    const after = bbox(flipped.piers[0].outline);
+    // La fascia di terra (3 m) sta ora dall'altra parte dei posti.
+    expect(Math.sign(after.minY + after.maxY - 2 * 500)).not.toBe(Math.sign(before.minY + before.maxY - 2 * 500));
+  });
+
   it("pontile mai tracciato: la linea si ricava dai due lati che si guardano", () => {
     const pier: DrawingPier = { id: "p", name: "Pontile A", trace: null, berths: placed(twoSides, a, b) };
     const d = buildDrawing([pier], M)!;

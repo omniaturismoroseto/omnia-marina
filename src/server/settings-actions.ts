@@ -818,6 +818,61 @@ export async function arrangeBerths(_prev: FormState, formData: FormData): Promi
   }
 }
 
+// Gira la prua delle barche sulla mappa per le banchine o i pontili dei posti scelti (i posti fuori dalle strutture: la darsena).
+// Cambia solo il disegno: numeri, lati e posizioni dei posti restano uguali.
+export async function flipBowsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const pierId = formId(formData, "pierId");
+  if (!pierId) return fail("Darsena non trovata.");
+  const ids = parseIdList(formData.get("berthIds"));
+  if (ids.length === 0) return fail("Scegli almeno un posto.");
+  try {
+    const names = await db.transaction((tx) =>
+      withPierHistory(tx, who(ctx), pierId, "Prua delle barche girata", async () => {
+        const [pier] = await tx
+          .select({ id: piers.id, name: piers.name })
+          .from(piers)
+          .where(and(eq(piers.id, pierId), eq(piers.marinaId, ctx.marinaId)));
+        if (!pier) throw new DomainError("Darsena non trovata.");
+        const rows = await tx
+          .select({ sectionId: berths.sectionId })
+          .from(berths)
+          .where(and(inArray(berths.id, ids), eq(berths.pierId, pierId), eq(berths.marinaId, ctx.marinaId)));
+        if (rows.length === 0) throw new DomainError("Posti non trovati.");
+        const sections = await tx
+          .select({ id: pierSections.id, label: pierSections.label })
+          .from(pierSections)
+          .where(and(eq(pierSections.pierId, pierId), eq(pierSections.marinaId, ctx.marinaId)));
+        const known = new Map(sections.map((sec) => [sec.id, sec.label]));
+        // Come sulla mappa: un posto fuori dalle strutture (o in una che non è della darsena) sta con la darsena.
+        const chosen = new Set(rows.map((r) => (r.sectionId && known.has(r.sectionId) ? r.sectionId : null)));
+        const done: string[] = [];
+        for (const sectionId of chosen) {
+          if (sectionId) {
+            await tx
+              .update(pierSections)
+              .set({ bowFlipped: sql`not ${pierSections.bowFlipped}` })
+              .where(and(eq(pierSections.id, sectionId), eq(pierSections.marinaId, ctx.marinaId)));
+            done.push(known.get(sectionId)!);
+          } else {
+            await tx
+              .update(piers)
+              .set({ bowFlipped: sql`not ${piers.bowFlipped}` })
+              .where(and(eq(piers.id, pierId), eq(piers.marinaId, ctx.marinaId)));
+            done.push(pier.name);
+          }
+        }
+        await audit(ctx, "modifica", "pianta del porto", pierId, `Prua delle barche girata: ${done.join(", ")}`, tx);
+        return done;
+      }),
+    );
+    revalidatePath("/", "layout");
+    return { ok: true, message: `Prua delle barche girata sulla mappa: ${names.join(", ")}.` };
+  } catch (err) {
+    return toFormState(err);
+  }
+}
+
 const flipSchema = z.object({
   pierId: f.id(),
   mode: f.choice(["estremi", "lati"]),

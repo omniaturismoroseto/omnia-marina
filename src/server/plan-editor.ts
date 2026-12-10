@@ -18,7 +18,7 @@ export async function loadPlanEditor(marinaId: string) {
       .from(marinas)
       .where(eq(marinas.id, marinaId)),
     db
-      .select({ id: piers.id, name: piers.name, code: piers.code, ax: piers.planAx, ay: piers.planAy, bx: piers.planBx, by: piers.planBy, widthM: piers.planWidthM })
+      .select({ id: piers.id, name: piers.name, code: piers.code, ax: piers.planAx, ay: piers.planAy, bx: piers.planBx, by: piers.planBy, widthM: piers.planWidthM, bowFlipped: piers.bowFlipped })
       .from(piers)
       .where(eq(piers.marinaId, marinaId))
       .orderBy(asc(piers.sortOrder), asc(piers.code)),
@@ -60,9 +60,10 @@ export async function loadPlanEditor(marinaId: string) {
       id: p.id,
       name: p.name,
       trace: traceFromColumns({ planAx: p.ax, planAy: p.ay, planBx: p.bx, planBy: p.by, planWidthM: p.widthM }),
+      bowFlipped: p.bowFlipped,
       sections: sectionRows
         .filter((sec) => sec.pierId === p.id)
-        .map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec) })),
+        .map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec), bowFlipped: sec.bowFlipped })),
     })),
     berthRows,
   );
@@ -76,6 +77,8 @@ export async function loadPlanEditor(marinaId: string) {
     widthM: unit.trace?.widthM ?? null,
     // Linea della darsena per una banchina o un pontile senza linea propria (verso delle barche nello schema).
     refTrace: unit.refTrace ? { a: unit.refTrace.a, b: unit.refTrace.b } : null,
+    // Prua delle barche girata a mano rispetto a quella calcolata.
+    bowFlipped: unit.bowFlipped,
   }));
   const editorBerths = units.flatMap((unit) => {
     const positions = unitPositions(unit.berths);
@@ -83,9 +86,9 @@ export async function loadPlanEditor(marinaId: string) {
   });
 
   return {
-    // Una nuova foto, posti nuovi, un tratto nuovo o posti cambiati da fuori dall'editor (es. «Numerazione» in Pontili e posti)
+    // Una nuova foto, posti nuovi, un tratto nuovo, una prua girata o posti cambiati da fuori dall'editor (es. «Numerazione» in Pontili e posti)
     // fanno ripartire l'editor dai dati aggiornati (vedi `key`): così un salvataggio non rimette le posizioni vecchie.
-    key: `${marina.version}:${berthRows.length}:${sectionRows.map((sec) => sec.id).join(",")}:${layoutStamp(berthRows)}`,
+    key: `${marina.version}:${berthRows.length}:${sectionRows.map((sec) => sec.id).join(",")}:${layoutStamp(berthRows)}:${units.filter((u) => u.bowFlipped).map((u) => u.id).join(",")}`,
     imageUrl: `/pianta/immagine?v=${marina.version}`,
     baseUrl: base ? `/pianta/base?v=${base.updatedAt.getTime()}` : null,
     width: marina.width,
