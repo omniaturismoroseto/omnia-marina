@@ -102,11 +102,11 @@ const ICONS = {
 };
 
 // Versioni a linea (simbolo non pieno), con il nome dell'icona + «Line»: le usano i segnaposto dei servizi sulla mappa, nello stile
-// della pianta nautica. I simboli disegnati apposta (croce, ancore, DAE, carrello, travel lift, pallina, scivolo) sono in
+// della pianta nautica. I simboli disegnati apposta (croce, ancore, DAE, carrello, travel lift, pallina, scivolo, farmacia) sono in
 // src/components/service-glyphs.tsx.
 const LINE = [
   "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Construction", "Droplets", "Forklift",
-  "Fuel", "Hotel", "Info", "Pill", "Plug", "Runner", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
+  "Fuel", "Hotel", "Info", "Plug", "Runner", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
   "Trash2", "UtensilsCrossed", "WashingMachine", "Wifi",
 ];
 

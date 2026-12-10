@@ -105,3 +105,15 @@ export const SlipwayGlyph = glyph("SlipwayGlyph", (color) => (
     <path d={`${wave(520, -270, 3)}${wave(410, -160, 4)}`} fill="none" stroke={color} strokeWidth={48} strokeLinecap="round" />
   </>
 ));
+
+const SNAKE = "M455-790C390-860 300-800 335-720C370-640 610-650 625-560C640-470 560-425 500-405C390-370 390-285 480-270C575-255 570-195 470-185";
+
+/** Farmacia: coppa di Igea con il serpente (disegno semplificato). Il bordo bianco stacca il serpente dalla coppa: va su sfondo bianco. */
+export const PharmacyGlyph = glyph("PharmacyGlyph", (color) => (
+  <g transform={around(0, 1.12)}>
+    <path d="M140-600H820Q770-400 480-380Q190-400 140-600ZM455-400H505V-140Q560-130 650-85H310Q400-130 455-140Z" />
+    <path d={SNAKE} fill="none" stroke="#ffffff" strokeWidth={130} strokeLinecap="round" />
+    <path d={SNAKE} fill="none" stroke={color} strokeWidth={70} strokeLinecap="round" />
+    <ellipse cx={470} cy={-790} rx={70} ry={48} transform="rotate(35 470 -790)" />
+  </g>
+));
