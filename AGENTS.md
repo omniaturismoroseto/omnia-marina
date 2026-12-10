@@ -69,7 +69,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   (`touch-action: pan-x pan-y`) scorrono la pagina con un avviso; due dita spostano e ingrandiscono (posti dell'editor con `touch-action: none` si trascinano con un dito).
   Ingrandimento massimo: il più grande tra 8 volte la vista intera e `MAX_SCALE` (6 pixel dello schermo per pixel della pianta), così sul telefono si arriva a vedere bene i posti.
   Sfondo e servizi dello schema in `plan_features` (terra, acqua che scava la terra, edificio, verde, servizio = un punto con il tipo
-  del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`; colori in `src/lib/plan-style.ts`). Editor in
+  del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`: `ServiceMarker` sulla mappa e `ServiceBadge` in
+  legenda, stile carta nautica = cerchio bianco, anello grigio fuori e blu dentro, simbolo a linea blu (icone `…Line` di `build-icons.mjs`); colori in `src/lib/plan-style.ts`). Editor in
   Impostazioni → Pianta (`surroundings-editor.tsx`): terra e acqua dai colori della foto nel browser (`src/lib/land-mask.ts`, semi in acqua
   davanti alla prua dei posti, posti barca forzati ad acqua), edifici/verde/servizi da Claude (`analyzeSurroundings`, stesso limite
   giornaliero delle analisi; collaudi con `PLAN_SURROUNDINGS_FIXTURE`), poi ritocchi a mano e `savePlanFeatures` (sostituisce tutto).
