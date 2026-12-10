@@ -70,7 +70,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Ingrandimento massimo: il più grande tra 8 volte la vista intera e `MAX_SCALE` (6 pixel dello schermo per pixel della pianta), così sul telefono si arriva a vedere bene i posti.
   Sfondo e servizi dello schema in `plan_features` (terra, acqua che scava la terra, edificio, verde, servizio = un punto con il tipo
   del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`: `ServiceMarker` sulla mappa e `ServiceBadge` in
-  legenda, stile carta nautica = cerchio bianco, anello grigio fuori e blu dentro, simbolo a linea blu (icone `…Line` di `build-icons.mjs`); colori in `src/lib/plan-style.ts`). Editor in
+  legenda, stile carta nautica = cerchio bianco, anello grigio fuori e blu dentro, simbolo a linea blu (icone `…Line` di `build-icons.mjs`, o disegnate apposta in `src/components/service-glyphs.tsx`: croce
+  del pronto soccorso, ancore incrociate della Capitaneria, DAE, barca sul carrello, travel lift del cantiere, pallina da tennis); colori in `src/lib/plan-style.ts`). Editor in
   Impostazioni → Pianta (`surroundings-editor.tsx`): terra e acqua dai colori della foto nel browser (`src/lib/land-mask.ts`, semi in acqua
   davanti alla prua dei posti, posti barca forzati ad acqua), edifici/verde/servizi da Claude (`analyzeSurroundings`, stesso limite
   giornaliero delle analisi; collaudi con `PLAN_SURROUNDINGS_FIXTURE`), poi ritocchi a mano e `savePlanFeatures` (sostituisce tutto).

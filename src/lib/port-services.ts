@@ -1,4 +1,5 @@
-// Servizi del porto che si possono segnare sulla mappa. Le icone sono Material Symbols (`src/components/icons.tsx`) (vedi `ServiceIcon`).
+// Servizi del porto che si possono segnare sulla mappa. Le icone sono Material Symbols a linea (`src/components/icons.tsx`) o
+// disegnate apposta (`src/components/service-glyphs.tsx`), vedi `ServiceIcon`.
 
 export const PORT_SERVICES = [
   { key: "carburante", label: "Distributore di carburante" },
@@ -6,6 +7,7 @@ export const PORT_SERVICES = [
   { key: "ristorante", label: "Ristorante" },
   { key: "parcheggio", label: "Parcheggio" },
   { key: "cantiere", label: "Cantiere nautico" },
+  { key: "officina", label: "Officina" },
   { key: "porto_secco", label: "Porto a secco" },
   { key: "gru", label: "Gru / travel lift" },
   { key: "scivolo", label: "Scivolo di alaggio" },
@@ -19,7 +21,9 @@ export const PORT_SERVICES = [
   { key: "rifiuti", label: "Raccolta rifiuti" },
   { key: "acqua", label: "Acqua potabile" },
   { key: "elettricita", label: "Colonnine elettriche" },
-  { key: "soccorso", label: "Primo soccorso" },
+  { key: "soccorso", label: "Pronto soccorso" },
+  { key: "defibrillatore", label: "Defibrillatore (DAE)" },
+  { key: "capitaneria", label: "Capitaneria di Porto" },
   { key: "informazioni", label: "Informazioni" },
   { key: "noleggio", label: "Noleggio barche" },
   { key: "hotel", label: "Hotel" },
@@ -29,6 +33,8 @@ export const PORT_SERVICES = [
   { key: "taxi", label: "Taxi" },
   { key: "wifi", label: "Wi-Fi" },
   { key: "accessibile", label: "Accesso per disabili" },
+  { key: "tennis", label: "Campo da tennis" },
+  { key: "sport", label: "Area sport" },
 ] as const;
 
 export type PortServiceKey = (typeof PORT_SERVICES)[number]["key"];

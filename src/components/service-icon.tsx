@@ -7,15 +7,15 @@ import {
   BusLine,
   CarTaxiFrontLine,
   CoffeeLine,
-  CrossLine,
+  ConstructionLine,
   DropletsLine,
   ForkliftLine,
   FuelLine,
-  HammerLine,
   HotelLine,
   InfoLine,
   PillLine,
   PlugLine,
+  RunnerLine,
   SailboatLine,
   ShoppingCartLine,
   ShowerHeadLine,
@@ -24,12 +24,19 @@ import {
   ToiletLine,
   Trash2Line,
   UtensilsCrossedLine,
-  WarehouseLine,
   WashingMachineLine,
   WavesLine,
   WifiLine,
   type AppIcon,
 } from "@/components/icons";
+import {
+  BoatTrailerGlyph,
+  CrossedAnchorsGlyph,
+  DefibrillatorGlyph,
+  FirstAidGlyph,
+  TennisBallGlyph,
+  TravelLiftGlyph,
+} from "@/components/service-glyphs";
 import type { PortServiceKey } from "@/lib/port-services";
 
 const ICONS: Record<PortServiceKey, AppIcon> = {
@@ -37,8 +44,9 @@ const ICONS: Record<PortServiceKey, AppIcon> = {
   bar: CoffeeLine,
   ristorante: UtensilsCrossedLine,
   parcheggio: SquareParkingLine,
-  cantiere: HammerLine,
-  porto_secco: WarehouseLine,
+  cantiere: TravelLiftGlyph,
+  officina: ConstructionLine,
+  porto_secco: BoatTrailerGlyph,
   gru: ForkliftLine,
   scivolo: WavesLine,
   servizi: ToiletLine,
@@ -51,7 +59,9 @@ const ICONS: Record<PortServiceKey, AppIcon> = {
   rifiuti: Trash2Line,
   acqua: DropletsLine,
   elettricita: PlugLine,
-  soccorso: CrossLine,
+  soccorso: FirstAidGlyph,
+  defibrillatore: DefibrillatorGlyph,
+  capitaneria: CrossedAnchorsGlyph,
   informazioni: InfoLine,
   noleggio: SailboatLine,
   hotel: HotelLine,
@@ -61,6 +71,8 @@ const ICONS: Record<PortServiceKey, AppIcon> = {
   taxi: CarTaxiFrontLine,
   wifi: WifiLine,
   accessibile: AccessibilityLine,
+  tennis: TennisBallGlyph,
+  sport: RunnerLine,
 };
 
 export function serviceIcon(key: string): AppIcon {

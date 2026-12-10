@@ -25,6 +25,7 @@ const ICONS = {
   Clock: "schedule",
   CloudSun: "partly_cloudy_day",
   Coffee: "local_cafe",
+  Construction: "construction",
   Copy: "content_copy",
   Cross: "emergency",
   Download: "download",
@@ -67,6 +68,7 @@ const ICONS = {
   Ruler: "straighten",
   Sailboat: "sailing",
   ScanSearch: "image_search",
+  Runner: "directions_run",
   Search: "search",
   Settings: "settings",
   ShieldAlert: "gpp_maybe",
@@ -100,11 +102,12 @@ const ICONS = {
 };
 
 // Versioni a linea (simbolo non pieno), con il nome dell'icona + «Line»: le usano i segnaposto dei servizi sulla mappa, nello stile
-// della pianta nautica.
+// della pianta nautica. I simboli disegnati apposta (croce, ancore, DAE, carrello, travel lift, pallina) sono in
+// src/components/service-glyphs.tsx.
 const LINE = [
-  "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Cross", "Droplets", "Forklift", "Fuel",
-  "Hammer", "Hotel", "Info", "Pill", "Plug", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
-  "Trash2", "UtensilsCrossed", "Warehouse", "WashingMachine", "Waves", "Wifi",
+  "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Construction", "Droplets", "Forklift",
+  "Fuel", "Hotel", "Info", "Pill", "Plug", "Runner", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
+  "Trash2", "UtensilsCrossed", "WashingMachine", "Waves", "Wifi",
 ];
 
 const require = createRequire(import.meta.url);
