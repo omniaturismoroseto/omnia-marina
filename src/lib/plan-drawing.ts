@@ -234,20 +234,3 @@ export function boatPath(length: number, beam: number): string {
     "Z",
   ].join(" ");
 }
-
-// Tuga della barca (stesso sistema di riferimento di `boatPath`): un rettangolo arrotondato verso poppa.
-export function cabinPath(length: number, beam: number): string {
-  const w = beam * 0.5;
-  const top = -length * 0.18;
-  const bottom = length * 0.22;
-  const r = w * 0.35;
-  const f = (v: number) => Math.round(v * 100) / 100;
-  return [
-    `M ${f(-w / 2)} ${f(top + r)}`,
-    `Q ${f(-w / 2)} ${f(top)} 0 ${f(top - r * 0.6)}`,
-    `Q ${f(w / 2)} ${f(top)} ${f(w / 2)} ${f(top + r)}`,
-    `L ${f(w / 2)} ${f(bottom)}`,
-    `L ${f(-w / 2)} ${f(bottom)}`,
-    "Z",
-  ].join(" ");
-}

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { berthSizePx } from "@/lib/plan";
 import { ServiceMarker } from "@/components/service-icon";
-import { boatPath, cabinPath, type Drawing } from "@/lib/plan-drawing";
+import { boatIcon, type BoatIcon } from "@/lib/boat-icons";
+import type { Drawing } from "@/lib/plan-drawing";
 import { pathOf, type PlanFeature } from "@/lib/plan-features";
 import { PIER, SHAPE, WATER } from "@/lib/plan-style";
 import { serviceTitle } from "@/lib/port-services";
@@ -15,16 +16,49 @@ export type PlanViewBerth = Pick<BoardBerth, "id" | "code" | "planX" | "planY" |
   note?: string;
 };
 
-// Colori della barca per stato; «sagoma» = barca assegnata ma non in porto (tratteggiata).
-const BOAT: Record<BerthState, { fill: string; stroke: string; text: string; ghost?: boolean } | null> = {
+// Colori della barca per stato: `line` (contorno, dettagli e codice) e `soft` (tinta chiara dello scafo da vicino); da lontano lo
+// scafo è pieno di `line`. «Sagoma» (`ghost`) = barca assegnata ma non in porto: tinta chiara e contorno tratteggiato sempre.
+const BOAT: Record<BerthState, { line: string; soft: string; ghost?: boolean } | null> = {
   libero: null,
   fermo: null,
-  occupato: { fill: "#24497a", stroke: "#ffffff", text: "#ffffff" },
-  partenza: { fill: "#d4502a", stroke: "#ffffff", text: "#ffffff" },
-  ritardo: { fill: "#a93229", stroke: "#ffffff", text: "#ffffff" },
-  atteso: { fill: "#fbefd2", stroke: "#875400", text: "#875400", ghost: true },
-  fuori: { fill: "#ffffff", stroke: "#24497a", text: "#1a3860", ghost: true },
+  occupato: { line: "#24497a", soft: "#dbe5f1" },
+  partenza: { line: "#d4502a", soft: "#fbe2d8" },
+  ritardo: { line: "#a93229", soft: "#f5d9d6" },
+  atteso: { line: "#875400", soft: "#fbefd2", ghost: true },
+  fuori: { line: "#24497a", soft: "#ffffff", ghost: true },
 };
+
+// Dettagli e tinta chiara compaiono ingrandendo: nessuno sotto 6 pixel dello schermo per metro, tutti da 10 in su (`--plan-px` lo
+// imposta PlanZoom; senza, i dettagli si vedono). Da lontano resta la sagoma piena, che si legge anche piccola.
+const detailOpacity = (pxPerMeter: number) => `clamp(0, calc((var(--plan-px, 100) * ${pxPerMeter} - 6) / 4), 1)`;
+
+/** La barca vista dall'alto, nello stile della pianta nautica: scafo chiaro con contorno e dettagli nel colore dello stato. */
+function BoatMark({ icon, color, m }: { icon: BoatIcon; color: NonNullable<(typeof BOAT)[BerthState]>; m: number }) {
+  const width = 0.1 * m;
+  const dash = color.ghost ? `${0.35 * m} ${0.25 * m}` : undefined;
+  const fillOf = (fill: "hull" | "deck" | "line" | "none") =>
+    fill === "hull" ? color.soft : fill === "deck" ? "#ffffff" : fill === "line" ? color.line : "none";
+  return (
+    <>
+      {/* Da lontano: sagoma piena (le sagome restano chiare). */}
+      <path d={icon.hull} fill={color.ghost ? color.soft : color.line} stroke={color.line} strokeWidth={width} strokeDasharray={dash} strokeLinejoin="round" />
+      <g style={{ opacity: detailOpacity(m) }}>
+        <path d={icon.hull} fill={color.soft} stroke={color.line} strokeWidth={width} strokeDasharray={dash} strokeLinejoin="round" />
+        {icon.parts.map((p, i) => (
+          <path
+            key={i}
+            d={p.d}
+            fill={fillOf(p.fill)}
+            stroke={p.weight > 0 ? color.line : "none"}
+            strokeWidth={p.weight * width}
+            strokeLinejoin="round"
+            strokeLinecap={p.round ? "round" : undefined}
+          />
+        ))}
+      </g>
+    </>
+  );
+}
 
 // Aspetto del posto (lo specchio d'acqua) sotto la barca.
 function slotStyle(state: BerthState, mode: "foto" | "schema") {
@@ -135,14 +169,15 @@ export function PlanView({
         const label = `Posto ${b.code}: ${b.note ?? STATE_LABEL[b.state]}${o ? `, ${o.boatName}` : ""}`;
 
         // La barca vera: lunga e larga quanto dichiarato (un poco di sporgenza al massimo), con la prua al pontile.
-        let boatShape: { d: string; y: number; l: number; w: number } | null = null;
+        // Il disegno cambia con il tipo e con la lunghezza vera (piccola, media, grande).
+        let boatShape: { icon: BoatIcon; y: number } | null = null;
         if (boat && o) {
           const bl = clamp((o.boatLengthCm / 100) * m, 2 * m, l * 1.1);
           const bw = clamp((o.boatBeamCm / 100) * m, 1 * m, w * 0.94);
           const bowGap = Math.min(0.4 * m, l * 0.04);
-          boatShape = { d: boatPath(bl, bw), y: pierSign * (l / 2 - bowGap - bl / 2), l: bl, w: bw };
+          boatShape = { icon: boatIcon(o.boatType, o.boatLengthCm / 100, bl, bw), y: pierSign * (l / 2 - bowGap - bl / 2) };
         }
-        const textColor = boatShape && boat ? boat.text : slot.text;
+        const textColor = boatShape && boat ? boat.line : slot.text;
         // Il codice sta al centro della barca (che è spostata verso il pontile), altrimenti al centro del posto.
         const angle = ((b.planAngle ?? 0) * Math.PI) / 180;
         const shift = boatShape?.y ?? 0;
@@ -175,16 +210,7 @@ export function PlanView({
               />
               {boatShape && boat && (
                 <g transform={`translate(0 ${boatShape.y}) scale(1 ${-pierSign})`}>
-                  <path
-                    d={boatShape.d}
-                    fill={boat.fill}
-                    fillOpacity={boat.ghost ? 0.85 : 1}
-                    stroke={boat.stroke}
-                    strokeWidth={0.1 * m}
-                    strokeDasharray={boat.ghost ? `${0.35 * m} ${0.25 * m}` : undefined}
-                    strokeLinejoin="round"
-                  />
-                  {!boat.ghost && <path d={cabinPath(boatShape.l, boatShape.w)} fill="#ffffff" fillOpacity={0.28} />}
+                  <BoatMark icon={boatShape.icon} color={boat} m={m} />
                 </g>
               )}
             </g>
@@ -197,6 +223,11 @@ export function PlanView({
               fontSize={fontSize}
               fontWeight={600}
               fill={textColor}
+              // Sulla barca il codice ha un alone bianco: si legge sui dettagli da vicino e sulla sagoma piena da lontano.
+              stroke={boatShape ? "#ffffff" : undefined}
+              strokeWidth={boatShape ? fontSize * 0.22 : undefined}
+              strokeLinejoin="round"
+              paintOrder="stroke"
               pointerEvents="none"
             >
               {b.code}
