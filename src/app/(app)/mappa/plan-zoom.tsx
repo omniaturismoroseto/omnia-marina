@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { Maximize } from "@/components/icons";
+import { wheelZoomFactor } from "@/lib/wheel-zoom";
 
 // Ingrandimento massimo rispetto alla foto intera adattata allo schermo.
 const MAX_ZOOM = 8;
@@ -197,10 +198,8 @@ export function PlanZoom({
       e.preventDefault();
       setHint(null);
       const rect = el.getBoundingClientRect();
-      // Con il trackpad «pizzicato» arriva ctrlKey e passi piccoli: serve più sensibilità.
-      const speed = e.ctrlKey ? 0.01 : e.deltaMode === 1 ? 0.05 : 0.0015;
       zoomAt(
-        Math.exp(-e.deltaY * speed),
+        wheelZoomFactor(e.deltaY, e.deltaMode, e.ctrlKey),
         e.clientX - rect.left,
         e.clientY - rect.top,
       );
