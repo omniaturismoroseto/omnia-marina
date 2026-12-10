@@ -9,7 +9,6 @@ import {
   CoffeeLine,
   ConstructionLine,
   DropletsLine,
-  ForkliftLine,
   FuelLine,
   HotelLine,
   InfoLine,
@@ -25,6 +24,7 @@ import {
   UtensilsCrossedLine,
   WashingMachineLine,
   WifiLine,
+  WrenchLine,
   type AppIcon,
 } from "@/components/icons";
 import {
@@ -44,10 +44,10 @@ const ICONS: Record<PortServiceKey, AppIcon> = {
   bar: CoffeeLine,
   ristorante: UtensilsCrossedLine,
   parcheggio: SquareParkingLine,
-  cantiere: TravelLiftGlyph,
+  cantiere: WrenchLine,
   officina: ConstructionLine,
   porto_secco: BoatTrailerGlyph,
-  gru: ForkliftLine,
+  gru: TravelLiftGlyph,
   scivolo: SlipwayGlyph,
   servizi: ToiletLine,
   docce: ShowerHeadLine,
