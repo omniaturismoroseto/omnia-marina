@@ -19,7 +19,7 @@ describe("posti adattati alla banchina", () => {
     const berths = row([{ lengthCm: 900, beamCm: 300 }, ...Array(9).fill(null)]);
     const out = fit(berths);
     expect(out.places.get("P1")!.alongPx).toBeCloseTo((300 + FENDER_MARGIN_CM) / 10, 5);
-    const free = (200 - 34) / 9;
+    const free = (200 - (300 + FENDER_MARGIN_CM) / 10) / 9;
     expect(out.places.get("P2")!.alongPx).toBeCloseTo(free, 5);
     // In fila, senza sovrapposizioni, dentro la banchina.
     const xs = berths.map((b) => out.places.get(b.id)!);

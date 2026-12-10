@@ -35,8 +35,8 @@ export interface FitResult {
   fullBerths: Set<string>;
 }
 
-/** Margine accanto a ogni barca per i parabordi: 20 cm per lato. */
-export const FENDER_MARGIN_CM = 40;
+/** Margine accanto a ogni barca per i parabordi: 5 cm per lato. */
+export const FENDER_MARGIN_CM = 10;
 /** Sotto questo spazio un posto libero non si stringe (quando le barche non ci stanno). */
 const MIN_FREE_M = 1;
 

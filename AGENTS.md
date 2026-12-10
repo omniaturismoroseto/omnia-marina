@@ -81,7 +81,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   automatico (terra, forme, pontili) e sopra barche, codici dei posti (scritti lungo il posto) e servizi (spostabili dalla direzione).
   Posti adattati alla banchina (`fitBerths` in `src/lib/plan-fit.ts`, `fitPlanBerths` in `plan-view.tsx`, unità da `Drawing.units`): lungo
   ogni fila lo spazio è quello dei posti sulla pianta; i posti con barca in contratto (stato con occupante, anche fuori) prendono la larghezza
-  della barca + `FENDER_MARGIN_CM` (40), i liberi si dividono il resto fino alla loro larghezza massima. `beamCm` non cambia (tariffe,
+  della barca + `FENDER_MARGIN_CM` (10), i liberi si dividono il resto fino alla loro larghezza massima. `beamCm` non cambia (tariffe,
   «troppo larga»), nulla si salva. Se le barche non ci stanno: bordo rosso e avviso sopra la mappa, nessun blocco sui contratti.
   Sulla mappa niente nomi dei pontili (troppe scritte): il nome compare nel riquadro del posto; i servizi hanno icona sulla mappa e legenda sotto.
   Con la pianta la pagina Mappa è a tutta larghezza (`data-wide`, il layout toglie `max-w-6xl`) e `PlanZoom fillScreen` arriva al fondo
