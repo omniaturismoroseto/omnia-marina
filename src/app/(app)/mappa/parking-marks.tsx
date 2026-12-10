@@ -20,13 +20,42 @@ export interface ParkingMark {
 // Colori dei posti auto: grigio ardesia, per distinguerli a colpo d'occhio dai posti barca (verdi e blu).
 const STYLE = {
   libero: { fill: "#eef1f4", stroke: "#4f5f6f", text: "#33414f" },
-  occupato: { fill: "#4f5f6f", stroke: "#ffffff", text: "#ffffff" },
+  // Assegnato: posto chiaro con dentro un'auto scura vista dall'alto (`CarTop`).
+  occupato: { fill: "#eef1f4", stroke: "#4f5f6f", text: "#33414f" },
   fermo: { fill: "#dcd9d0", stroke: "#8794a0", text: "#566876" },
 } as const;
 
+const CAR = "#4f5f6f";
+const CAR_GLASS = "#c9d2dc";
+
+/** Auto vista dall'alto, centrata in (0, 0), muso verso y negativa: lunga `l`, larga `w` (unità della pianta). */
+function CarTop({ w, l }: { w: number; l: number }) {
+  const r = Math.min(w, l) * 0.26;
+  const top = -l / 2;
+  const bottom = l / 2;
+  const side = w / 2;
+  return (
+    <>
+      <rect x={-side} y={top} width={w} height={l} rx={r} fill={CAR} />
+      {/* parabrezza */}
+      <path
+        d={`M${-side + w * 0.1} ${top + l * 0.32}Q0 ${top + l * 0.24} ${side - w * 0.1} ${top + l * 0.32}L${side - w * 0.18} ${top + l * 0.49}H${-side + w * 0.18}Z`}
+        fill={CAR_GLASS}
+      />
+      {/* lunotto */}
+      <path
+        d={`M${-side + w * 0.18} ${bottom - l * 0.35}H${side - w * 0.18}L${side - w * 0.12} ${bottom - l * 0.21}Q0 ${bottom - l * 0.15} ${-side + w * 0.12} ${bottom - l * 0.21}Z`}
+        fill={CAR_GLASS}
+      />
+      {/* tetto */}
+      <rect x={-side + w * 0.19} y={top + l * 0.51} width={w * 0.62} height={l * 0.33} rx={w * 0.12} fill={CAR} stroke={CAR_GLASS} strokeWidth={w * 0.035} />
+    </>
+  );
+}
+
 /**
- * I posti auto sulla pianta: un rettangolo alla misura vera con il codice scritto lungo il posto (e una «P» se c'è spazio),
- * tratteggiato se coperto. Con `onSelect` i posti non fermi si scelgono con un clic o con Invio.
+ * I posti auto sulla pianta: un rettangolo alla misura vera con il codice scritto lungo il posto, tratteggiato se scoperto; quelli
+ * assegnati hanno dentro un'auto scura vista dall'alto e il codice in fondo. Con `onSelect` i posti non fermi si scelgono con un clic o con Invio.
  */
 export function ParkingMarks({
   spaces,
@@ -52,7 +81,23 @@ export function ParkingMarks({
         textAngle = ((((textAngle + 180) % 360) + 360) % 360) - 180;
         if (textAngle >= 90) textAngle -= 180;
         else if (textAngle <= -90) textAngle += 180;
-        const fontSize = Math.max(0.4 * m, Math.min(w * 0.6, (l * 0.75) / (0.62 * Math.max(2, s.code.length))));
+        const taken = s.state === "occupato";
+        // Con l'auto il codice va in fondo al posto, dritto rispetto al lato corto.
+        const carL = l * 0.7;
+        const carW = Math.min(w * 0.72, carL * 0.48);
+        const carY = -l / 2 + l * 0.04 + carL / 2;
+        const codeAt = l / 2 - (l - (carY + carL / 2 + l / 2)) / 2;
+        const rad = (s.angle * Math.PI) / 180;
+        const tx = taken ? s.x - Math.sin(rad) * codeAt : s.x;
+        const ty = taken ? s.y + Math.cos(rad) * codeAt : s.y;
+        if (taken) {
+          textAngle = ((((s.angle + 180) % 360) + 360) % 360) - 180;
+          if (textAngle >= 90) textAngle -= 180;
+          else if (textAngle <= -90) textAngle += 180;
+        }
+        const fontSize = taken
+          ? Math.min(w * 0.8 / (0.62 * Math.max(2, s.code.length)), (l - carL) * 0.55)
+          : Math.max(0.4 * m, Math.min(w * 0.6, (l * 0.75) / (0.62 * Math.max(2, s.code.length))));
         const body: ReactNode = (
           <>
             <title>{label}</title>
@@ -71,11 +116,16 @@ export function ParkingMarks({
                 strokeWidth={0.08 * m}
                 strokeDasharray={s.covered ? undefined : `${0.3 * m} ${0.2 * m}`}
               />
+              {taken && (
+                <g transform={`translate(0 ${carY})`}>
+                  <CarTop w={carW} l={carL} />
+                </g>
+              )}
             </g>
             <text
-              x={s.x}
-              y={s.y}
-              transform={`rotate(${textAngle} ${s.x} ${s.y})`}
+              x={tx}
+              y={ty}
+              transform={`rotate(${textAngle} ${tx} ${ty})`}
               textAnchor="middle"
               dominantBaseline="central"
               fontSize={fontSize}
