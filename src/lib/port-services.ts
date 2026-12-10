@@ -9,7 +9,7 @@ export const PORT_SERVICES = [
   { key: "cantiere", label: "Cantiere nautico" },
   { key: "officina", label: "Officina" },
   { key: "porto_secco", label: "Porto a secco" },
-  { key: "gru", label: "Gru / travel lift" },
+  { key: "gru", label: "Varo / alaggio" },
   { key: "scivolo", label: "Scivolo di alaggio" },
   { key: "servizi", label: "Servizi igienici" },
   { key: "docce", label: "Docce" },
