@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { berthSizePx } from "@/lib/plan";
+import { fitBerths, type FitResult } from "@/lib/plan-fit";
 import { ServiceMarker } from "@/components/service-icon";
 import { boatIcon, type BoatIcon } from "@/lib/boat-icons";
 import type { Drawing } from "@/lib/plan-drawing";
@@ -62,7 +63,36 @@ function slotStyle(state: BerthState, mode: "foto" | "schema") {
     : { fill: "#ffffff", fillOpacity: 0.55, stroke: "#b5c4ce", text: "#15243a" };
 }
 
+/** Bordo dei posti di una banchina dove le barche assegnate non ci stanno. */
+const FULL = "#c0392b";
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/**
+ * I posti adattati alla banchina (`fitBerths`): quelli con una barca assegnata (contratto nel giorno mostrato, anche se la barca è
+ * fuori) larghi quanto la barca più i parabordi, i liberi nel resto. Serve anche alla pagina per l'avviso delle banchine piene.
+ */
+export function fitPlanBerths(drawing: Drawing, berths: PlanViewBerth[], pxPerMeter: number): FitResult {
+  return fitBerths(
+    drawing.units,
+    berths.flatMap((b) =>
+      b.planX === null || b.planY === null
+        ? []
+        : [
+            {
+              id: b.id,
+              x: b.planX,
+              y: b.planY,
+              angle: b.planAngle ?? 0,
+              lengthCm: b.lengthCm,
+              beamCm: b.beamCm,
+              boat: BOAT[b.state] && b.occupant ? { lengthCm: b.occupant.boatLengthCm, beamCm: b.occupant.boatBeamCm } : null,
+            },
+          ],
+    ),
+    pxPerMeter,
+  );
+}
 
 /**
  * Il porto con i posti barca. `foto`: sopra la foto aerea; `schema`: disegno pulito con i pontili grigi.
@@ -115,6 +145,7 @@ export function PlanView({
   const u = Math.max(view.width, view.height) / 1000;
   const m = pxPerMeter;
   const markerSize = clamp(11 * u, 1.5 * m, 8 * m);
+  const fit = fitPlanBerths(drawing, berths, m);
 
   return (
     <svg
@@ -152,14 +183,20 @@ export function PlanView({
 
       {berths.map((b) => {
         if (b.planX === null || b.planY === null) return null;
-        const { w, l } = berthSizePx(b, m);
+        const place = fit.places.get(b.id);
+        const x = place?.x ?? b.planX;
+        const y = place?.y ?? b.planY;
+        let { w, l } = berthSizePx(b, m);
+        if (place?.alongside) l = place.alongPx;
+        else if (place) w = place.alongPx;
+        const full = fit.fullBerths.has(b.id);
         const slot = slotStyle(b.state, mode);
         const boat = BOAT[b.state];
         const o = b.occupant;
         // Lato del posto attaccato al pontile (+1 = y positiva del posto): lì va la prua.
         const pierSign = drawing.stern.get(b.id) ?? 1;
         const selected = b.id === selectedId;
-        const label = `Posto ${b.code}: ${b.note ?? STATE_LABEL[b.state]}${o ? `, ${o.boatName}` : ""}`;
+        const label = `Posto ${b.code}: ${b.note ?? STATE_LABEL[b.state]}${o ? `, ${o.boatName}` : ""}${full ? " (le barche assegnate non stanno nella banchina)" : ""}`;
 
         // La barca vera: lunga e larga quanto dichiarato (un poco di sporgenza al massimo), con la prua al pontile.
         // Il disegno cambia con il tipo e con la lunghezza vera (piccola, media, grande).
@@ -174,8 +211,8 @@ export function PlanView({
         // Il codice sta al centro della barca (che è spostata verso il pontile), altrimenti al centro del posto.
         const angle = ((b.planAngle ?? 0) * Math.PI) / 180;
         const shift = boatShape?.y ?? 0;
-        const tx = b.planX - Math.sin(angle) * shift;
-        const ty = b.planY + Math.cos(angle) * shift;
+        const tx = x - Math.sin(angle) * shift;
+        const ty = y + Math.cos(angle) * shift;
         // Il codice si scrive lungo il posto (nel verso della barca), girato in modo da leggersi da sinistra a destra.
         const fontSize = clamp(Math.min(w * 0.62, (l * 0.7) / (0.62 * Math.max(2, b.code.length))), 0.5 * m, 2.2 * m);
         let textAngle = (b.planAngle ?? 0) + 90;
@@ -186,7 +223,7 @@ export function PlanView({
         const content = (
           <>
             <title>{label}</title>
-            <g transform={`translate(${b.planX} ${b.planY}) rotate(${b.planAngle ?? 0})`}>
+            <g transform={`translate(${x} ${y}) rotate(${b.planAngle ?? 0})`}>
               {selected && (
                 <rect x={-w / 2 - 0.35 * m} y={-l / 2 - 0.35 * m} width={w + 0.7 * m} height={l + 0.7 * m} rx={0.3 * m} fill="none" stroke="#15243a" strokeWidth={0.3 * m} />
               )}
@@ -198,8 +235,8 @@ export function PlanView({
                 rx={0.12 * m}
                 fill={b.state === "fermo" ? "url(#plan-fermo)" : slot.fill}
                 fillOpacity={slot.fillOpacity}
-                stroke={slot.stroke}
-                strokeWidth={0.08 * m}
+                stroke={full ? FULL : slot.stroke}
+                strokeWidth={(full ? 0.2 : 0.08) * m}
               />
               {boatShape && boat && (
                 <g transform={`translate(0 ${boatShape.y}) scale(1 ${-pierSign})`}>

@@ -39,6 +39,8 @@ export interface Drawing {
   // Per ogni posto: +1 se il pontile sta verso la y positiva del posto (prima della rotazione), -1 se verso la negativa.
   // (Il nome resta «stern» per storia: è il lato del posto attaccato al pontile.)
   stern: Map<string, 1 | -1>;
+  /** Per ogni banchina o pontile con posti: la direzione lungo il pontile e i suoi posti (serve ad adattare i posti, `fitBerths`). */
+  units: { id: string; d: Point; berthIds: string[] }[];
   bounds: { x: number; y: number; width: number; height: number };
 }
 
@@ -50,6 +52,7 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
   const m = pxPerMeter;
   const stern = new Map<string, 1 | -1>();
   const shapes: PierShape[] = [];
+  const units: Drawing["units"] = [];
   const all = piers.flatMap((p) => p.berths);
   if (all.length === 0 || m <= 0) return null;
   const center = { x: mean(all.map((b) => b.x)), y: mean(all.map((b) => b.y)) };
@@ -69,6 +72,7 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
       d = rowAxis(list, m).d;
     }
     const n = { x: -d.y, y: d.x };
+    if (list.length > 0) units.push({ id: pier.id, d, berthIds: list.map((b) => b.id) });
     // Posti all'inglese: di fianco al pontile, la poppa non è verso il pontile e sporgono di metà larghezza.
     const alongside = new Set(list.filter((b) => isAlongside(b.angle, d)).map((b) => b.id));
 
@@ -213,6 +217,7 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
   return {
     piers: shapes,
     stern,
+    units,
     bounds: { x: minX - margin, y: minY - margin, width: maxX - minX + 2 * margin, height: maxY - minY + 2 * margin },
   };
 }

@@ -119,13 +119,21 @@ export function alignRows(
 /**
  * «Lunghezza ±»: allunga o accorcia di `meters` i posti scelti lungo la loro fila, dal centro, lasciandoli in fila. Le file (una, o due
  * una di fronte all'altra) si riconoscono come in `alignRows`; ogni posto resta nella sua fila (rimessa dritta, alla distanza di
- * traverso tipica della fila) e nel suo ordine, con il suo angolo. Due posti vicini della stessa fila non si sovrappongono mai: accorciando
- * ci si ferma quando si toccano (all'inglese conta la lunghezza, di prua la larghezza). `scale` è il fattore applicato lungo la fila.
+ * traverso tipica della fila) e nel suo ordine, con il suo angolo. Accorciando ci si ferma quando a ogni posto resta la parte
+ * `minShare` del suo spazio (1 = si toccano; all'inglese conta la lunghezza, di prua la larghezza). `scale` è il fattore applicato lungo la fila.
  */
+/** Posti barca: accorciando la fila ognuno può scendere fino al 40% della sua larghezza massima (la banchina vera è più corta). */
+export const BERTH_MIN_SHARE = 0.4;
+
 export function stretchRows(
   berths: AlignBerth[],
   pxPerMeter: number,
   meters: number,
+  /**
+   * Quanto di ogni posto deve restare accorciando: 1 = mai sovrapposti (posti auto). I posti barca usano `BERTH_MIN_SHARE`: la
+   * banchina vera può essere più corta della somma delle larghezze massime e sulla mappa i posti si stringono (`fitBerths`).
+   */
+  minShare = 1,
 ): {
   placements: Placement[];
   scale: number;
@@ -165,10 +173,10 @@ export function stretchRows(
       (p, q) => along(p) - along(q) || compareCodes(p.code, q.code),
     );
     const t = items.map((b) => mid + (along(b) - mid) * scale);
-    // Spazio minimo tra due posti vicini: mezzo posto ciascuno, più un filo.
+    // Spazio minimo tra due posti vicini: mezzo posto ciascuno (più un filo), o la parte `minShare` dei posti.
     const span = (b: AlignBerth) =>
       ((alongside ? b.lengthCm : b.beamCm) / 200) * pxPerMeter;
-    const gap = (i: number) => (span(items[i]) + span(items[i + 1])) * 1.02;
+    const gap = (i: number) => (span(items[i]) + span(items[i + 1])) * (minShare >= 1 ? 1.02 : minShare);
     // Dal posto più vicino al centro verso le due estremità.
     let c = 0;
     for (let i = 1; i < t.length; i++)

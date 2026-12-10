@@ -79,6 +79,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Base disegnata (`marina_plan_bases`, `/pianta/base`, `base-uploader.tsx`): PNG/JPEG fatto fuori dall'app ricalcando la foto, stesse
   proporzioni (`baseMatchesPhoto` in `src/lib/plan-base.ts`, qualunque risoluzione); se c'è, lo schema mostra la base al posto del disegno
   automatico (terra, forme, pontili) e sopra barche, codici dei posti (scritti lungo il posto) e servizi (spostabili dalla direzione).
+  Posti adattati alla banchina (`fitBerths` in `src/lib/plan-fit.ts`, `fitPlanBerths` in `plan-view.tsx`, unità da `Drawing.units`): lungo
+  ogni fila lo spazio è quello dei posti sulla pianta; i posti con barca in contratto (stato con occupante, anche fuori) prendono la larghezza
+  della barca + `FENDER_MARGIN_CM` (40), i liberi si dividono il resto fino alla loro larghezza massima. `beamCm` non cambia (tariffe,
+  «troppo larga»), nulla si salva. Se le barche non ci stanno: bordo rosso e avviso sopra la mappa, nessun blocco sui contratti.
   Sulla mappa niente nomi dei pontili (troppe scritte): il nome compare nel riquadro del posto; i servizi hanno icona sulla mappa e legenda sotto.
   Con la pianta la pagina Mappa è a tutta larghezza (`data-wide`, il layout toglie `max-w-6xl`) e `PlanZoom fillScreen` arriva al fondo
   dello schermo; il riquadro del posto sta sopra la mappa sugli schermi grandi (`?posto=`, X per chiudere), sotto sul telefono.
@@ -88,7 +92,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Editor dei posti (`plan-editor.tsx`, dentro `PlanZoom arrowKeys={false}`: trascina e zoom come la Mappa, niente barre; riquadri senza
   codici): «Sposta: pontile o tratto / modulo / posto singolo». Modulo = posti collegati per vicinanza (`moduleOf`). Con un gruppo:
   trascinamento, frecce, rotazione (attorno al centro) e «Lunghezza ±1/±5 m» (`stretchRows` in `src/lib/plan-align.ts`: lungo la fila, ogni fila
-  rimessa dritta e nello stesso ordine, mai sovrapposti; anche per i posti auto); la linea
+  rimessa dritta e nello stesso ordine; i posti auto mai sovrapposti, i posti barca accorciano fino a `BERTH_MIN_SHARE` = 40% della larghezza
+  per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`); la linea
   salvata segue solo con «pontile o tratto» e si risalva con la pianta.
   Sotto i posti l'editor parte dalla base disegnata (senza base, dallo schema `buildDrawing` calcolato dal vivo coi posti dell'editor);
   «Foto dal vero» si sceglie. Ormeggio: «di prua» o «all'inglese» (`Mooring`, `layoutPier(..., mooring)` in `src/lib/plan.ts`), scelto
