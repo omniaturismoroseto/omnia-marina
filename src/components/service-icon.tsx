@@ -25,7 +25,6 @@ import {
   Trash2Line,
   UtensilsCrossedLine,
   WashingMachineLine,
-  WavesLine,
   WifiLine,
   type AppIcon,
 } from "@/components/icons";
@@ -34,6 +33,7 @@ import {
   CrossedAnchorsGlyph,
   DefibrillatorGlyph,
   FirstAidGlyph,
+  SlipwayGlyph,
   TennisBallGlyph,
   TravelLiftGlyph,
 } from "@/components/service-glyphs";
@@ -48,7 +48,7 @@ const ICONS: Record<PortServiceKey, AppIcon> = {
   officina: ConstructionLine,
   porto_secco: BoatTrailerGlyph,
   gru: ForkliftLine,
-  scivolo: WavesLine,
+  scivolo: SlipwayGlyph,
   servizi: ToiletLine,
   docce: ShowerHeadLine,
   lavanderia: WashingMachineLine,

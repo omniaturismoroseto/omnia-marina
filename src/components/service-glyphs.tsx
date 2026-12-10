@@ -86,3 +86,22 @@ export const TennisBallGlyph = glyph("TennisBallGlyph", (color) => (
     strokeLinecap="round"
   />
 ));
+
+const wave = (x: number, y: number, n: number) => `M${x} ${y}q55-55 110 0` + "t110 0".repeat(n - 1);
+const wheel = (cx: number, cy: number) => <circle cx={cx} cy={cy} r={48} stroke="#ffffff" strokeWidth={22} />;
+
+/** Scivolo di alaggio come il cartello delle rampe: auto che vara la barca col carrello in discesa verso l'acqua. Va su sfondo bianco. */
+export const SlipwayGlyph = glyph("SlipwayGlyph", (color) => (
+  <>
+    <g transform="rotate(20 480 -480)">
+      <path d="M70-412H890" fill="none" stroke={color} strokeWidth={38} strokeLinecap="round" />
+      <path d="M80-470V-540L140-552L195-630H315L360-552L390-545V-470Z" />
+      <path d="M215-605H300L330-555H180Z" fill="#ffffff" />
+      <path d={[rect(385, -505, 40, 22), rect(415, -510, 370, 32), hull(400, -650, 440, 135), cabin(510, -725, 200, 75)].join("")} />
+      {wheel(150, -460)}
+      {wheel(320, -460)}
+      {wheel(620, -460)}
+    </g>
+    <path d={`${wave(520, -270, 3)}${wave(410, -160, 4)}`} fill="none" stroke={color} strokeWidth={48} strokeLinecap="round" />
+  </>
+));
