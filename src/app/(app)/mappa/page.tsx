@@ -10,7 +10,7 @@ import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDateLong, isValidISODate, todayRome } from "@/lib/dates";
 import { one, qs, uuidOrNull, type SearchParams } from "@/lib/params";
 import { countStates, getBoard, STATE_LABEL, type BerthState, type BoardBerth, type BoardPier } from "@/server/board";
-import { ServiceIcon } from "@/components/service-icon";
+import { ServiceBadge } from "@/components/service-icon";
 import { buildDrawing } from "@/lib/plan-drawing";
 import { planUnits } from "@/lib/plan-units";
 import { drawingOrder, extendBounds } from "@/lib/plan-features";
@@ -315,9 +315,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
                 <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Servizi del porto">
                   {services.map((f) => (
                     <li key={f.id} className="inline-flex items-center gap-1.5 text-ink">
-                      <span className="grid size-6 place-items-center rounded-full bg-[#1d3f63] text-white" aria-hidden="true">
-                        <ServiceIcon service={f.service!} size={13} />
-                      </span>
+                      <ServiceBadge service={f.service!} />
                       {serviceTitle(f.service!, f.name)}
                     </li>
                   ))}

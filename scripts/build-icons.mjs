@@ -25,6 +25,7 @@ const ICONS = {
   Clock: "schedule",
   CloudSun: "partly_cloudy_day",
   Coffee: "local_cafe",
+  Construction: "construction",
   Copy: "content_copy",
   Cross: "emergency",
   Download: "download",
@@ -67,6 +68,7 @@ const ICONS = {
   Ruler: "straighten",
   Sailboat: "sailing",
   ScanSearch: "image_search",
+  Runner: "directions_run",
   Search: "search",
   Settings: "settings",
   ShieldAlert: "gpp_maybe",
@@ -99,6 +101,15 @@ const ICONS = {
   Zap: "bolt",
 };
 
+// Versioni a linea (simbolo non pieno), con il nome dell'icona + «Line»: le usano i segnaposto dei servizi sulla mappa, nello stile
+// della pianta nautica. I simboli disegnati apposta (croce, ancore, DAE, carrello, travel lift, pallina, scivolo, farmacia) sono in
+// src/components/service-glyphs.tsx.
+const LINE = [
+  "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Construction", "Droplets", "Forklift",
+  "Fuel", "Hotel", "Info", "Plug", "Runner", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
+  "Trash2", "UtensilsCrossed", "WashingMachine", "Wifi",
+];
+
 const require = createRequire(import.meta.url);
 const dir = path.join(path.dirname(require.resolve("@material-symbols/svg-400/package.json")), "rounded");
 const lines = Object.entries(ICONS).map(([name, symbol]) => {
@@ -107,9 +118,15 @@ const lines = Object.entries(ICONS).map(([name, symbol]) => {
   if (paths.length !== 1) throw new Error(`${symbol}: ${paths.length} tracciati`);
   return `export const ${name} = icon("${name}", "${paths[0]}");`;
 });
+for (const name of LINE) {
+  const svg = readFileSync(path.join(dir, `${ICONS[name]}.svg`), "utf8");
+  const paths = [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]);
+  if (paths.length === 0) throw new Error(`${ICONS[name]}: nessun tracciato`);
+  lines.push(`export const ${name}Line = icon("${name}Line", "${paths.join(" ")}");`);
+}
 
 const out = `// File generato da scripts/build-icons.mjs: non modificare a mano.
-// Icone Material Symbols arrotondate piene (Google, licenza Apache 2.0).
+// Icone Material Symbols arrotondate piene, e a linea quelle che finiscono in «Line» (Google, licenza Apache 2.0).
 import type { SVGProps } from "react";
 
 export interface IconProps extends SVGProps<SVGSVGElement> {

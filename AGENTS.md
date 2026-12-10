@@ -60,14 +60,18 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Pianta dal vero (in Impostazioni la sezione si chiama «Mappa del porto», `/impostazioni/pianta`): le coordinate dei posti (`berths.plan_x/plan_y/plan_angle`) sono in pixel della foto caricata;
   la geometria sta in `src/lib/plan.ts`, la foto nel database (`marina_plans`) ed è servita da `/pianta/immagine`.
   La mappa (`/mappa`) ha «Schema» (predefinito: disegno pulito ricavato dalla pianta, `buildDrawing` in `src/lib/plan-drawing.ts`)
-  e «Foto dal vero» (`?vista=foto`), entrambe in `PlanView` con le sagome delle barche alla loro misura e la prua verso il pontile (allineate alla prua); per banchine e pontili senza linea propria `refTrace` (linea della darsena, `planUnits`) dice da che parte sta il pontile, altrimenti vince la maggioranza dei posti.
+  e «Foto dal vero» (`?vista=foto`), entrambe in `PlanView` con le barche viste dall'alto alla loro misura (`boatIcon` in `src/lib/boat-icons.ts`:
+  disegno per tipo e per lunghezza, soglie 7 e 13 m; `BoatMark`: da vicino scafo in tinta chiara con contorno e dettagli nel colore dello stato,
+  da lontano sagoma piena, passaggio con `--plan-px`) e la prua verso il pontile (allineate alla prua); per banchine e pontili senza linea propria `refTrace` (linea della darsena, `planUnits`) dice da che parte sta il pontile, altrimenti vince la maggioranza dei posti.
   La linea di ogni pontile (`piers.plan_ax/ay/bx/by`, `plan_width_m`, 0 = banchina) si salva quando lo si traccia nell'editor o
   lo crea il riconoscimento automatico; senza linea la geometria si ricava dai posti. Senza pianta resta la griglia dei pontili.
   `PlanZoom` (`src/app/(app)/mappa/plan-zoom.tsx`): niente barre né pulsanti di zoom, si trascina e si ingrandisce con rotellina/dita. Rotellina senza Ctrl e un dito solo
   (`touch-action: pan-x pan-y`) scorrono la pagina con un avviso; due dita spostano e ingrandiscono (posti dell'editor con `touch-action: none` si trascinano con un dito).
   Ingrandimento massimo: il più grande tra 8 volte la vista intera e `MAX_SCALE` (6 pixel dello schermo per pixel della pianta), così sul telefono si arriva a vedere bene i posti.
   Sfondo e servizi dello schema in `plan_features` (terra, acqua che scava la terra, edificio, verde, servizio = un punto con il tipo
-  del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`; colori in `src/lib/plan-style.ts`). Editor in
+  del catalogo `src/lib/port-services.ts`, icone in `src/components/service-icon.tsx`: `ServiceMarker` sulla mappa e `ServiceBadge` in
+  legenda, stile carta nautica = cerchio bianco, anello grigio fuori e blu dentro, simbolo a linea blu (icone `…Line` di `build-icons.mjs`, o disegnate apposta in `src/components/service-glyphs.tsx`: croce
+  del pronto soccorso, ancore incrociate della Capitaneria, DAE, barca sul carrello, travel lift del cantiere, pallina da tennis, auto col carrello dello scivolo, coppa di Igea della farmacia); colori in `src/lib/plan-style.ts`). Editor in
   Impostazioni → Pianta (`surroundings-editor.tsx`): terra e acqua dai colori della foto nel browser (`src/lib/land-mask.ts`, semi in acqua
   davanti alla prua dei posti, posti barca forzati ad acqua), edifici/verde/servizi da Claude (`analyzeSurroundings`, stesso limite
   giornaliero delle analisi; collaudi con `PLAN_SURROUNDINGS_FIXTURE`), poi ritocchi a mano e `savePlanFeatures` (sostituisce tutto).

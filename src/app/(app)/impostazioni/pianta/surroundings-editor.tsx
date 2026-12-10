@@ -26,7 +26,7 @@ import {
 } from "@/components/icons";
 import { PlanZoom } from "@/app/(app)/mappa/plan-zoom";
 import { UndoButtons, useUndoHistory } from "@/components/use-undo";
-import { ServiceIcon, ServiceMarker } from "@/components/service-icon";
+import { ServiceBadge, ServiceMarker } from "@/components/service-icon";
 import { landContours, landMask } from "@/lib/land-mask";
 import type { Point } from "@/lib/plan";
 import {
@@ -813,12 +813,7 @@ export function SurroundingsEditor({
                       setSelectedId(f.id);
                     }}
                   >
-                    <span
-                      className="grid size-6 shrink-0 place-items-center rounded-full bg-[#1d3f63] text-white"
-                      aria-hidden="true"
-                    >
-                      <ServiceIcon service={f.service ?? ""} size={13} />
-                    </span>
+                    <ServiceBadge service={f.service ?? ""} />
                     {serviceTitle(f.service ?? "", f.name)}
                   </button>
                 </li>
