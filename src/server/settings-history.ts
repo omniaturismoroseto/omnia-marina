@@ -68,6 +68,7 @@ export async function snapshotPier(
       planBx: piers.planBx,
       planBy: piers.planBy,
       planWidthM: piers.planWidthM,
+      bowFlipped: piers.bowFlipped,
     })
     .from(piers)
     .where(and(eq(piers.id, pierId), eq(piers.marinaId, marinaId)));
@@ -84,6 +85,7 @@ export async function snapshotPier(
       planBx: pierSections.planBx,
       planBy: pierSections.planBy,
       planWidthM: pierSections.planWidthM,
+      bowFlipped: pierSections.bowFlipped,
     })
     .from(pierSections)
     .where(
@@ -106,7 +108,17 @@ export async function snapshotPier(
       and(eq(berthModules.pierId, pierId), eq(berthModules.marinaId, marinaId)),
     )
     .orderBy(asc(berthModules.sectionId), asc(berthModules.module));
-  return { pier, sections, berths: rows, modules };
+  // La prua girata entra nella fotografia solo se accesa: così le fotografie salvate prima che ci fosse restano uguali a quelle di adesso.
+  return {
+    pier: withoutBowFlag(pier),
+    sections: sections.map(withoutBowFlag),
+    berths: rows,
+    modules,
+  };
+}
+
+function withoutBowFlag<T extends { bowFlipped: boolean }>({ bowFlipped, ...rest }: T): Omit<T, "bowFlipped"> & { bowFlipped?: true } {
+  return bowFlipped ? { ...rest, bowFlipped: true } : rest;
 }
 
 export type PierSnapshot = Awaited<ReturnType<typeof snapshotPier>>;
@@ -135,7 +147,8 @@ async function restorePier(
 
   const existing = new Set(current.sections.map((s) => s.id));
   for (const s of snap.sections) {
-    const { id, ...fields } = s;
+    const { id, ...rest } = s;
+    const fields = { ...rest, bowFlipped: rest.bowFlipped ?? false };
     if (existing.has(id))
       await tx.update(pierSections).set(fields).where(eq(pierSections.id, id));
     else
@@ -176,7 +189,7 @@ async function restorePier(
       .values(snap.modules.map((m) => ({ marinaId, pierId, ...m })));
   await tx
     .update(piers)
-    .set(snap.pier)
+    .set({ ...snap.pier, bowFlipped: snap.pier.bowFlipped ?? false })
     .where(and(eq(piers.id, pierId), eq(piers.marinaId, marinaId)));
 }
 

@@ -159,6 +159,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
           name: p.pierName,
           trace: p.trace,
           refTrace: p.refTrace,
+          bowFlipped: p.bowFlipped,
           berths: p.berths.flatMap((b) =>
             b.planX === null || b.planY === null
               ? []

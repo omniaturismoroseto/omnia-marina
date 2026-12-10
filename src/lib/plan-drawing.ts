@@ -21,6 +21,8 @@ export interface DrawingPier {
   trace: { a: Point; b: Point; widthM: number } | null;
   /** Senza linea propria: la linea della darsena a cui appartiene, se c'è; serve solo a capire da che parte sta il pontile. */
   refTrace?: { a: Point; b: Point } | null;
+  /** Prua girata a mano: il pontile sta dall'altra parte rispetto a quella calcolata (numeri e posizioni non cambiano). */
+  bowFlipped?: boolean;
   berths: DrawingBerth[];
 }
 
@@ -81,7 +83,8 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
       for (const b of list) {
         const v = longAxis(b.angle);
         const toLine = lineAt - across(b);
-        stern.set(b.id, alongside.has(b.id) || dot(v, n) * toLine >= 0 ? 1 : -1);
+        const side = alongside.has(b.id) || dot(v, n) * toLine >= 0 ? 1 : -1;
+        stern.set(b.id, pier.bowFlipped ? (-side as -1) : side);
       }
       const sides = new Set(list.map((b) => Math.sign(across(b) - lineAt)));
       if (trace.widthM >= 0.5) {
@@ -127,9 +130,17 @@ export function buildDrawing(piers: DrawingPier[], pxPerMeter: number): Drawing 
         const vote = Math.sign([...dirOf.values()].reduce((sum, v) => sum + v, 0)) || 1;
         for (const b of list) dirOf.set(b.id, vote);
       }
+      // Prua girata a mano con un lato solo: il pontile (e la sua striscia) sta dall'altra parte.
+      if (pier.bowFlipped && !both) for (const b of list) dirOf.set(b.id, -dirOf.get(b.id)!);
       for (const b of list) {
         const v = longAxis(b.angle);
-        stern.set(b.id, alongside.has(b.id) || Math.sign(dot(v, n)) * dirOf.get(b.id)! >= 0 ? 1 : -1);
+        // All'inglese la prua segue la fila: girata a mano va dall'altra parte.
+        if (alongside.has(b.id)) stern.set(b.id, pier.bowFlipped ? -1 : 1);
+        else {
+          const side = Math.sign(dot(v, n)) * dirOf.get(b.id)! >= 0 ? 1 : -1;
+          // Con i due lati la striscia resta in mezzo: si girano solo le barche.
+          stern.set(b.id, pier.bowFlipped && both ? (-side as -1) : side);
+        }
       }
       // Bordo del posto verso il pontile: la poppa (di prua) o il fianco (all'inglese).
       const sternAt = (b: DrawingBerth) => {

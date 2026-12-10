@@ -91,6 +91,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   linea, `mooringAlong`, `rowAxis` senza linea) in schema, «Allinea in fila», allungamento, posti nuovi e ridisposizione dei tratti.
   Cambiare ormeggio a posti già disposti (`changeMooring` nell'editor, dal riquadro del gruppo o da «Disponi un pontile») li ridispone
   lungo la loro linea (`estimateTrace` se manca), stesso lato, allungata con `fitTrace`.
+  Prua girata a mano (`piers.bow_flipped` per i posti fuori dalle strutture, `pier_sections.bow_flipped`): `buildDrawing` rovescia il lato
+  del pontile calcolato (`stern`; banchina senza linea: anche la fascia di terra), senza toccare numeri né posizioni. Si cambia con
+  «Gira la prua delle barche» nell'editor (riquadro del posto, salvato con la pianta: `bows` di `savePlanLayout`) e in Darsene e posti
+  (`flipBowsAction`: menu della struttura, «Altre azioni», scheda «Darsena» senza strutture). Nell'editor ogni posto (anche quelli di
+  «Nuovo pontile») ha una freccia bianca verso la prua (`BowArrow`). Nella fotografia dello storico il campo c'è solo se acceso.
   Numerazione girata dai posti scelti in Pontili e posti («Inverti la numerazione…»: «Parti dall'altra estremità» / «Scambia i lati»,
   posti dello stesso tratto): `flipNumbering` in `src/server/piers.ts` cambia `position`/`side` e specchia i posti sulla pianta
   (`mirrorBerths`, `src/lib/plan-mirror.ts`); con «estremi» sul tratto intero la linea salvata si inverte. Non sta nell'editor.

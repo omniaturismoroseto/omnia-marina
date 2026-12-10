@@ -70,6 +70,8 @@ export interface BoardPier {
   name: string;
   // Linea tracciata sulla foto (radice → testata) e larghezza in metri; null se mai tracciata.
   trace: { a: { x: number; y: number }; b: { x: number; y: number }; widthM: number } | null;
+  // Prua delle barche girata a mano per i posti fuori dalle strutture.
+  bowFlipped: boolean;
   // Tratti di un pontile unito: sulla pianta ognuno ha la sua linea (vedi planUnits).
   sections: UnitSection[];
   berths: BoardBerth[];
@@ -140,7 +142,8 @@ export async function getBoard(marinaId: string, date: string, today: string): P
     code: p.code,
     name: p.name,
     trace: traceFromColumns(p),
-    sections: sectionRows.filter((sec) => sec.pierId === p.id).map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec) })),
+    bowFlipped: p.bowFlipped,
+    sections: sectionRows.filter((sec) => sec.pierId === p.id).map((sec) => ({ id: sec.id, label: sec.label, trace: traceFromColumns(sec), bowFlipped: sec.bowFlipped })),
     berths: [],
   }));
   const pierIndex = new Map(result.map((p) => [p.id, p]));

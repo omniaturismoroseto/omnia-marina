@@ -11,12 +11,16 @@ export interface UnitSection {
   id: string;
   label: string;
   trace: UnitTrace | null;
+  /** Prua delle barche girata a mano (`pier_sections.bow_flipped`). */
+  bowFlipped?: boolean;
 }
 
 export interface UnitPier {
   id: string;
   name: string;
   trace: UnitTrace | null;
+  /** Prua girata a mano per i posti fuori dalle strutture (`piers.bow_flipped`). */
+  bowFlipped?: boolean;
   sections: UnitSection[];
 }
 
@@ -30,6 +34,8 @@ export interface PlanUnit<B> {
   trace: UnitTrace | null;
   /** Per una banchina o un pontile senza linea propria: la linea della darsena, che dice da che parte sta il pontile. */
   refTrace: UnitTrace | null;
+  /** Prua delle barche girata a mano rispetto a quella calcolata. */
+  bowFlipped: boolean;
   berths: B[];
 }
 
@@ -63,12 +69,13 @@ export function planUnits<B extends { pierId: string; sectionId: string | null }
         pierName: pier.name,
         trace: s.trace,
         refTrace: s.trace ? null : pier.trace,
+        bowFlipped: s.bowFlipped ?? false,
         berths: own.filter((b) => b.sectionId === s.id),
       });
     }
     const loose = own.filter((b) => !b.sectionId || !sectionIds.has(b.sectionId));
     if (pier.sections.length === 0 || loose.length > 0 || pier.trace) {
-      units.push({ id: pier.id, pierId: pier.id, name: pier.name, pierName: pier.name, trace: pier.trace, refTrace: null, berths: loose });
+      units.push({ id: pier.id, pierId: pier.id, name: pier.name, pierName: pier.name, trace: pier.trace, refTrace: null, bowFlipped: pier.bowFlipped ?? false, berths: loose });
     }
   }
   return units;

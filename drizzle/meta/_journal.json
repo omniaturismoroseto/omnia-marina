@@ -253,6 +253,13 @@
       "when": 1796749482187,
       "tag": "0035_darsene_banchine_pontili",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796884384835,
+      "tag": "0036_prua_girata",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { MousePointer2, Plus, Ruler, Spline } from "@/components/icons";
+import { ArrowUpDown, MousePointer2, Plus, Ruler, Spline } from "@/components/icons";
 import { PlanZoom } from "@/app/(app)/mappa/plan-zoom";
 import { UndoButtons, useUndoHistory } from "@/components/use-undo";
 import { parseMeters } from "@/lib/format";
@@ -88,6 +88,8 @@ export function PlanEditor({
     by?: number | null;
     widthM?: number | null;
     refTrace?: { a: Point; b: Point } | null;
+    /** Prua delle barche girata a mano rispetto a quella calcolata. */
+    bowFlipped?: boolean;
   }[];
   initialBerths: EditorBerth[];
   /** Pontile o tratto da proporre subito (da «Apri nella pianta» in Pontili e posti). */
@@ -191,11 +193,15 @@ export function PlanEditor({
   const [traces, setTracesState] = useState<
     Record<string, { a: Point; b: Point; widthM: number }>
   >({});
-  // Indietro / Avanti: posti, linee tracciate e scala come erano prima di ogni modifica (fino al salvataggio e oltre).
+  // Prua delle barche girata a mano, per struttura: quella salvata, cambiata con «Gira la prua delle barche».
+  const [bows, setBowsState] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(piers.map((p) => [p.id, Boolean(p.bowFlipped)])),
+  );
+  // Indietro / Avanti: posti, linee tracciate, scala e prue come erano prima di ogni modifica (fino al salvataggio e oltre).
   const rootRef = useRef<HTMLDivElement>(null);
-  const latest = useRef({ berths, traces, pxPerMeter });
+  const latest = useRef({ berths, traces, pxPerMeter, bows });
   useEffect(() => {
-    latest.current = { berths, traces, pxPerMeter };
+    latest.current = { berths, traces, pxPerMeter, bows };
   });
   const history = useUndoHistory({
     read: () => latest.current,
@@ -203,6 +209,7 @@ export function PlanEditor({
       setBerthsState(state.berths);
       setTracesState(state.traces);
       setPxState(state.pxPerMeter);
+      setBowsState(state.bows);
       setDirty(true);
       setNotice(null);
     },
@@ -221,6 +228,13 @@ export function PlanEditor({
     history.checkpoint();
     setPxState(update);
   };
+  // «Gira la prua delle barche» di una banchina o di un pontile: numeri e posizioni dei posti restano uguali.
+  function flipBows(unitId: string) {
+    history.checkpoint();
+    setBowsState((prev) => ({ ...prev, [unitId]: !prev[unitId] }));
+    setDirty(true);
+    setNotice(null);
+  }
   // Linee già salvate: spostando o ruotando un pontile intero si spostano anche loro.
   const savedTraces = useRef<
     Record<string, { a: Point; b: Point; widthM: number }>
@@ -309,15 +323,17 @@ export function PlanEditor({
     traces[id] ?? savedTraces.current[id] ?? null;
   const hasBerths = berths.length > 0;
 
-  // Schema dal vivo (senza base disegnata): pontili e posti come sono adesso nell'editor.
-  const liveDrawing = useMemo(() => {
-    if (baseUrl || !pxPerMeter) return null;
+  // Schema dal vivo: pontili e posti come sono adesso nell'editor. Senza base disegnata sta sotto i posti; sempre, dice dove va la
+  // prua di ogni posto (le frecce).
+  const drawingNow = useMemo(() => {
+    if (!pxPerMeter) return null;
     return buildDrawing(
       piers.map((p) => ({
         id: p.id,
         name: p.name,
         trace: traces[p.id] ?? savedTraces.current[p.id] ?? null,
         refTrace: p.refTrace ?? null,
+        bowFlipped: bows[p.id] ?? false,
         berths: berths.flatMap((b) =>
           b.pierId === p.id && b.x !== null && b.y !== null
             ? [{ id: b.id, side: b.side, x: b.x, y: b.y, angle: b.angle ?? 0, lengthCm: b.lengthCm, beamCm: b.beamCm }]
@@ -326,7 +342,8 @@ export function PlanEditor({
       })),
       pxPerMeter,
     );
-  }, [baseUrl, pxPerMeter, piers, berths, traces]);
+  }, [pxPerMeter, piers, berths, traces, bows]);
+  const liveDrawing = baseUrl ? null : drawingNow;
   const schemaAvailable = Boolean(baseUrl || liveDrawing);
 
   // Zona da inquadrare: i posti delle strutture scelte (e le loro linee), con un margine di 15 m o di un quarto della zona.
@@ -837,6 +854,21 @@ export function PlanEditor({
     draft && pxPerMeter && draftForm.code.trim()
       ? planBerths(draftForm.code.trim().toUpperCase(), draftForm.kind, draft.a, draft.b, draftSides, pxPerMeter, draftForm.mooring)
       : [];
+  // Dove va la prua dei posti del nuovo pontile (le frecce): lungo la linea disegnata, come li disegnerà la mappa.
+  const draftBows =
+    draft && pxPerMeter && draftBerths.length > 0
+      ? buildDrawing(
+          [
+            {
+              id: "nuovo",
+              name: "",
+              trace: { a: draft.a, b: draft.b, widthM: draftForm.kind === "banchina" ? 0 : 2 },
+              berths: draftBerths.map((b) => ({ id: b.code, side: b.side, x: b.placement.x, y: b.placement.y, angle: b.placement.angle, lengthCm: b.lengthCm, beamCm: b.beamCm })),
+            },
+          ],
+          pxPerMeter,
+        )
+      : null;
 
   // Disposizione da salvare: posizioni e moduli dei posti, linee tracciate.
   const layoutPayload = () => ({
@@ -847,6 +879,7 @@ export function PlanEditor({
       module: b.x !== null && b.y !== null ? b.module : null,
     })),
     traces: Object.entries(traces).map(([pierId, t]) => ({ pierId, ...t })),
+    bows: piers.filter((p) => Boolean(p.bowFlipped) !== Boolean(bows[p.id])).map((p) => ({ pierId: p.id, flipped: Boolean(bows[p.id]) })),
   });
 
   // «Crea il pontile»: salva prima le modifiche in corso, poi crea pontile e posti già disposti lungo la linea.
@@ -1091,6 +1124,7 @@ export function PlanEditor({
                       stroke="#fff"
                       strokeWidth={(active ? 2 : 1) * line}
                     />
+                    {drawingNow && <BowArrow angle={b.angle ?? 0} w={w} l={l} toward={drawingNow.stern.get(b.id) ?? 1} />}
                   </g>
                 );
               })}
@@ -1109,19 +1143,21 @@ export function PlanEditor({
                   {draftBerths.map((b) => {
                     const { w, l } = berthSizePx(b, pxPerMeter ?? 1);
                     return (
-                      <rect
-                        key={b.code}
-                        transform={`translate(${b.placement.x} ${b.placement.y}) rotate(${b.placement.angle})`}
-                        x={-w / 2}
-                        y={-l / 2}
-                        width={w}
-                        height={l}
-                        rx={u}
-                        fill="#d4502a"
-                        fillOpacity={0.35}
-                        stroke="#d4502a"
-                        strokeWidth={1.2 * u}
-                      />
+                      <g key={b.code} transform={`translate(${b.placement.x} ${b.placement.y})`}>
+                        <rect
+                          transform={`rotate(${b.placement.angle})`}
+                          x={-w / 2}
+                          y={-l / 2}
+                          width={w}
+                          height={l}
+                          rx={u}
+                          fill="#d4502a"
+                          fillOpacity={0.35}
+                          stroke="#d4502a"
+                          strokeWidth={1.2 * u}
+                        />
+                        <BowArrow angle={b.placement.angle} w={w} l={l} toward={draftBows?.stern.get(b.code) ?? 1} />
+                      </g>
                     );
                   })}
                 </g>
@@ -1637,6 +1673,17 @@ export function PlanEditor({
                     </p>
                   </div>
                 )}
+                {selectedPier && (
+                  <div>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => flipBows(selectedPier.id)}>
+                      <ArrowUpDown size={16} aria-hidden="true" /> Gira la prua delle barche
+                    </button>
+                    <p className="hint mt-1">
+                      Le frecce bianche sui posti indicano la prua. Il pulsante la gira per tutta la banchina o il pontile
+                      «{selectedPier.name}»{bows[selectedPier.id] ? " (ora è girata a mano)" : ""}: numeri e posizioni dei posti restano uguali.
+                    </p>
+                  </div>
+                )}
                 {(moveMode === "posto" || group.length < 2) && (
                   <button
                     type="button"
@@ -1764,4 +1811,23 @@ function freeCode(used: string[]): string {
   let n = 1;
   while (taken.has(`P${n}`)) n++;
   return `P${n}`;
+}
+
+/**
+ * Freccia della prua dentro un posto (coordinate del posto, prima della rotazione): punta verso il lato del posto dove va la
+ * prua, `toward` +1 = y positiva (vedi `Drawing.stern`).
+ */
+function BowArrow({ angle, w, l, toward }: { angle: number; w: number; l: number; toward: 1 | -1 }) {
+  const size = Math.min(w * 0.55, l * 0.3);
+  const tip = toward * (l / 2 - Math.min(l * 0.08, w * 0.25));
+  const back = tip - toward * size;
+  return (
+    <polygon
+      transform={`rotate(${angle})`}
+      points={`0,${tip} ${-size / 2},${back} ${size / 2},${back}`}
+      fill="#fff"
+      fillOpacity={0.9}
+      pointerEvents="none"
+    />
+  );
 }

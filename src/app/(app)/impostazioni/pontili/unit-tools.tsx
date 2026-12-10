@@ -7,6 +7,7 @@ import {
   createSectionAction,
   dissolveSectionAction,
   flipBerthNumbering,
+  flipBowsAction,
   renameModuleAction,
   renameSectionAction,
   splitSectionAction,
@@ -130,6 +131,24 @@ export function NumberingForm({ pierId, scopes, hasPlan }: { pierId: string; sco
         «Parti dall&apos;altra estremità»: il primo posto va dove c&apos;era l&apos;ultimo. «Scambia i lati»: i posti di sinistra passano a
         destra e viceversa.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Prua delle barche girata sulla mappa per le banchine o i pontili dei posti indicati: quando la mappa mette la prua dal lato
+ * sbagliato. Numeri, lati e posizioni dei posti restano uguali.
+ */
+export function BowForm({ pierId, berthIds, names }: { pierId: string; berthIds: string[]; names: string[] }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">
+        Sulla mappa le barche di {names.length === 1 ? `«${names[0]}»` : names.map((n) => `«${n}»`).join(", ")} si girano e la prua passa
+        dall&apos;altra parte. Numeri, lati e posizioni dei posti restano uguali. Premendo di nuovo torna com&apos;era.
+      </p>
+      <ActionButton action={flipBowsAction} fields={{ pierId, berthIds: berthIds.join(",") }}>
+        Gira la prua delle barche
+      </ActionButton>
     </div>
   );
 }
