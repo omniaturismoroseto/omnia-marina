@@ -28,34 +28,27 @@ const BOAT: Record<BerthState, { line: string; soft: string; ghost?: boolean } |
   fuori: { line: "#24497a", soft: "#ffffff", ghost: true },
 };
 
-// Dettagli e tinta chiara compaiono ingrandendo: nessuno sotto 6 pixel dello schermo per metro, tutti da 10 in su (`--plan-px` lo
-// imposta PlanZoom; senza, i dettagli si vedono). Da lontano resta la sagoma piena, che si legge anche piccola.
-const detailOpacity = (pxPerMeter: number) => `clamp(0, calc((var(--plan-px, 100) * ${pxPerMeter} - 6) / 4), 1)`;
-
 /** La barca vista dall'alto, nello stile della pianta nautica: scafo chiaro con contorno e dettagli nel colore dello stato. */
 function BoatMark({ icon, color, m }: { icon: BoatIcon; color: NonNullable<(typeof BOAT)[BerthState]>; m: number }) {
   const width = 0.1 * m;
   const dash = color.ghost ? `${0.35 * m} ${0.25 * m}` : undefined;
   const fillOf = (fill: "hull" | "deck" | "line" | "none") =>
     fill === "hull" ? color.soft : fill === "deck" ? "#ffffff" : fill === "line" ? color.line : "none";
+  // Sempre con i dettagli, a qualunque ingrandimento (scelta dell'utente).
   return (
     <>
-      {/* Da lontano: sagoma piena (le sagome restano chiare). */}
-      <path d={icon.hull} fill={color.ghost ? color.soft : color.line} stroke={color.line} strokeWidth={width} strokeDasharray={dash} strokeLinejoin="round" />
-      <g style={{ opacity: detailOpacity(m) }}>
-        <path d={icon.hull} fill={color.soft} stroke={color.line} strokeWidth={width} strokeDasharray={dash} strokeLinejoin="round" />
-        {icon.parts.map((p, i) => (
-          <path
-            key={i}
-            d={p.d}
-            fill={fillOf(p.fill)}
-            stroke={p.weight > 0 ? color.line : "none"}
-            strokeWidth={p.weight * width}
-            strokeLinejoin="round"
-            strokeLinecap={p.round ? "round" : undefined}
-          />
-        ))}
-      </g>
+      <path d={icon.hull} fill={color.soft} stroke={color.line} strokeWidth={width} strokeDasharray={dash} strokeLinejoin="round" />
+      {icon.parts.map((p, i) => (
+        <path
+          key={i}
+          d={p.d}
+          fill={fillOf(p.fill)}
+          stroke={p.weight > 0 ? color.line : "none"}
+          strokeWidth={p.weight * width}
+          strokeLinejoin="round"
+          strokeLinecap={p.round ? "round" : undefined}
+        />
+      ))}
     </>
   );
 }

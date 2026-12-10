@@ -59,7 +59,7 @@ export const BoatTrailerGlyph = glyph("BoatTrailerGlyph", () => (
   />
 ));
 
-/** Barca appesa al travel lift: cantiere nautico. */
+/** Barca appesa al travel lift: varo e alaggio. */
 export const TravelLiftGlyph = glyph("TravelLiftGlyph", () => (
   <path
     d={[

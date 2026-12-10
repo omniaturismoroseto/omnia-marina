@@ -105,9 +105,9 @@ const ICONS = {
 // della pianta nautica. I simboli disegnati apposta (croce, ancore, DAE, carrello, travel lift, pallina, scivolo, farmacia) sono in
 // src/components/service-glyphs.tsx.
 const LINE = [
-  "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Construction", "Droplets", "Forklift",
+  "Accessibility", "Anchor", "Banknote", "Building2", "Bus", "CarTaxiFront", "Coffee", "Construction", "Droplets",
   "Fuel", "Hotel", "Info", "Plug", "Runner", "Sailboat", "ShoppingCart", "ShowerHead", "SquareParking", "Store", "Toilet",
-  "Trash2", "UtensilsCrossed", "WashingMachine", "Wifi",
+  "Trash2", "UtensilsCrossed", "WashingMachine", "Wifi", "Wrench",
 ];
 
 const require = createRequire(import.meta.url);
