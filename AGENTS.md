@@ -93,7 +93,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   codici): «Sposta: pontile o tratto / modulo / posto singolo». Modulo = posti collegati per vicinanza (`moduleOf`). Con un gruppo:
   trascinamento, frecce, rotazione (attorno al centro) e «Lunghezza ±1/±5 m» (`stretchRows` in `src/lib/plan-align.ts`: lungo la fila, ogni fila
   rimessa dritta e nello stesso ordine; i posti auto mai sovrapposti, i posti barca accorciano fino a `BERTH_MIN_SHARE` = 40% della larghezza
-  per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`); la linea
+  per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`: ogni posto alla sua larghezza, stretto in proporzione solo dove con un vicino non ci sta); la linea
   salvata segue solo con «pontile o tratto» e si risalva con la pianta.
   «Allinea in fila» (`alignRows`): file per verso della freccia (`bow` = `Drawing.stern`) e per poppa, non per centro (un posto lungo non
   fa una fila a sé); le estremità restano allineate su quella tra prua, centro e poppa già più in linea (rifarlo non sposta niente).

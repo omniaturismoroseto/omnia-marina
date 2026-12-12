@@ -51,7 +51,7 @@ const median = (values: number[]) => {
  * Dove disegnare i posti di ogni banchina o pontile (`units`: direzione lungo il pontile e posti, da `buildDrawing`).
  * Ogni fila (i due lati di un pontile sono file diverse) si divide dove c'è un vuoto molto più grande del passo tra i posti: ogni
  * tratto continuo tiene la sua lunghezza (dal primo all'ultimo posto, più mezzo passo per parte) e i posti vi si ridistribuiscono.
- * Con `widthOnly` i posti restano dove sono e si stringono solo dove la fila è più corta delle larghezze massime (editor).
+ * Con `widthOnly` i posti restano dove sono e si stringono, in proporzione alla loro larghezza, solo dove non ci stanno (editor).
  */
 export function fitBerths(
   units: { id: string; d: Point; berthIds: string[] }[],
@@ -109,10 +109,19 @@ export function fitBerths(
         const start = t[seg[0]] - step / 2;
 
         if (options.widthOnly) {
-          for (const i of seg) {
+          // Ogni posto alla sua larghezza; se con un vicino non ci sta, entrambi si stringono nella stessa proporzione (mai un
+          // passo medio uguale per tutti: un posto più largo degli altri resterebbe stretto in mezzo a due vuoti).
+          const share = (a: number, b: number) => {
+            const need = (nominal(items[a]) + nominal(items[b])) / 2;
+            return need > 0 ? (t[b] - t[a]) / need : 1;
+          };
+          seg.forEach((i, j) => {
             const b = items[i];
-            places.set(b.id, { x: b.x, y: b.y, alongPx: Math.min(nominal(b), step), alongside: alongside(b) });
-          }
+            let s = 1;
+            if (j > 0) s = Math.min(s, share(seg[j - 1], i));
+            if (j < k - 1) s = Math.min(s, share(i, seg[j + 1]));
+            places.set(b.id, { x: b.x, y: b.y, alongPx: nominal(b) * Math.max(0, s), alongside: alongside(b) });
+          });
           continue;
         }
 
