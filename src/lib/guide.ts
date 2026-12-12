@@ -218,7 +218,8 @@ export const GUIDE: GuideSection[] = [
         items: [
           "«Attiva il contratto»: scegli il numero di rate, la scadenza della prima e la cadenza. Il contratto prende il numero e nascono gli addebiti nello scadenziario.",
           "Se il contratto attivato è già cominciato (inizia oggi o prima), si apre una finestra con la domanda «La barca è già arrivata in porto?»: «Sì» registra subito l'arrivo, così non serve farlo dopo dalla banchina; se il contratto è iniziato prima di oggi scegli il giorno dell'arrivo (quello di inizio del contratto o un altro). «No, non è ancora arrivata» (o Esc) chiude la finestra e la barca resta in arrivo.",
-          "«Stampa» apre il contratto pronto da firmare; per avere il file scegli «Salva come PDF» nella finestra di stampa. Poi segna la data in «Firmato il».",
+          "«Stampa» apre il contratto pronto da firmare; per avere il file scegli «Salva come PDF» nella finestra di stampa. Finché non è firmato, in alto c'è l'avviso giallo con il giorno della firma (oggi di partenza): sceglilo e premi «Segna come firmato». Poi la data compare in «Firmato il» nel riepilogo, con la matita per correggerla.",
+          "Le note del contratto stanno in fondo al riepilogo: «Aggiungi una nota» apre il campo solo quando serve.",
           "In cima al contratto stampato il riquadro «In sintesi» riassume posto, barca, periodo, scadenza dell'assicurazione, importi e rate: i dati arrivano dalle schede, quindi se lì manca qualcosa compare «—».",
         ],
       },
@@ -226,8 +227,10 @@ export const GUIDE: GuideSection[] = [
         title: "Correggere o chiudere",
         items: [
           "Cambiare un contratto attivo: «Modifica» in alto nella scheda. Salvando, il contratto prende un numero nuovo che sostituisce il precedente (il vecchio numero non viene più usato e la stampa scrive «sostituisce il n. …»): ristampalo con «Ristampa il contratto» e fallo firmare di nuovo. Le rate già incassate restano; quelle non incassate si dividono il nuovo importo alle stesse scadenze. Se era tutto incassato e l'importo sale nasce un addebito per la differenza; se scende sotto il già incassato l'avviso dice quanto rimborsare in contabilità.",
+          "«Altre azioni», in alto accanto a «Modifica» e «Stampa», raccoglie «Torna in bozza», «Annulla il contratto» e, per le bozze, «Elimina la bozza».",
           "In alternativa, finché la barca non è arrivata: «Torna in bozza», correggi e riattiva. Il numero liberato viene segnalato e lo riprende il primo contratto attivato.",
-          "«Annulla il contratto»: il posto torna libero e gli addebiti non incassati vengono annullati.",
+          "«Annulla il contratto» (finché la barca non è arrivata): il posto torna libero e gli addebiti non incassati vengono annullati. Un contratto attivato non si elimina, perché il numero e i conti devono restare; con la barca in porto si chiude registrando la partenza, anche in anticipo.",
+          "«Elimina la bozza» cancella del tutto una bozza che non ha mai avuto addebiti; quelle che ne hanno avuti (tornate in bozza dopo l'attivazione) si annullano.",
           "Il contratto si chiude quando in banchina si registra la partenza della barca.",
         ],
       },

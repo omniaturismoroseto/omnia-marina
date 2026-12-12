@@ -16,8 +16,11 @@ import {
   cancelContractAction,
   removeContractItemAction,
   revertToDraftAction,
-  updateContractMeta,
+  deleteDraftAction,
+  updateContractNotes,
+  updateContractSigned,
 } from "@/server/contract-actions";
+import { Ellipsis, Pencil, Plus } from "@/components/icons";
 
 /**
  * Domanda dopo aver salvato o attivato un contratto che è già cominciato: la barca è già in porto? Con «Sì» registra subito
@@ -136,6 +139,7 @@ export function CancelContractButton({ contractId, draft }: { contractId: string
       fields={{ contractId }}
       variant="danger"
       size="sm"
+      className="w-full"
       confirm={draft ? "Annullare questa bozza?" : "Annullando il contratto il posto torna libero e gli addebiti non ancora incassati vengono annullati. Confermi?"}
     >
       {draft ? "Annulla la bozza" : "Annulla il contratto"}
@@ -150,6 +154,7 @@ export function RevertToDraftButton({ contractId, number }: { contractId: string
       fields={{ contractId }}
       variant="secondary"
       size="sm"
+      className="w-full"
       confirm={`Riportare il contratto ${number} in bozza? Perderà il numero ${number} e gli addebiti non ancora incassati; il posto tornerà libero. Se ${number} non è l'ultimo numero dell'anno resterà un buco nella numerazione, che verrà ripreso dal primo contratto attivato.`}
     >
       Torna in bozza
@@ -157,17 +162,156 @@ export function RevertToDraftButton({ contractId, number }: { contractId: string
   );
 }
 
-export function ContractMetaForm({ contractId, signedOn, notes }: { contractId: string; signedOn: string | null; notes: string | null }) {
+/** Nell'avviso «non firmato» in alto: la data della firma (oggi di partenza) e «Segna come firmato». */
+export function SignContractForm({ contractId, today }: { contractId: string; today: string }) {
   return (
-    <Form action={updateContractMeta} className="space-y-3">
+    <Form action={updateContractSigned} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="contractId" value={contractId} />
-      <Field name="signedOn" label="Firmato il" type="date" defaultValue={signedOn ?? ""} />
-      <TextareaField name="notes" label="Note" defaultValue={notes ?? ""} rows={3} />
+      <input type="date" name="signedOn" defaultValue={today} max={today} required aria-label="Giorno della firma" className="input w-auto py-1" />
+      <Submit size="sm">Segna come firmato</Submit>
       <FormMessage />
-      <Submit variant="secondary" size="sm">
+    </Form>
+  );
+}
+
+/** «Firmato il» nel riepilogo, con la matita per correggere la data (vuota = non firmato). */
+export function SignedOnValue({ contractId, signedOn, today }: { contractId: string; signedOn: string; today: string }) {
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        {formatDate(signedOn)}
+        <button type="button" className="btn btn-ghost btn-sm px-1.5" onClick={() => setEditing(true)} aria-label="Correggi la data della firma">
+          <Pencil size={14} aria-hidden="true" />
+        </button>
+      </span>
+    );
+  }
+  return (
+    <Form action={updateContractSigned} onSuccess={() => setEditing(false)} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="contractId" value={contractId} />
+      <input type="date" name="signedOn" defaultValue={signedOn} max={today} aria-label="Giorno della firma" className="input w-auto py-1" />
+      <Submit size="sm" variant="secondary">
         Salva
       </Submit>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
+        Annulla
+      </button>
+      <FormMessage />
     </Form>
+  );
+}
+
+/** Note del contratto in fondo al riepilogo: si apre il campo solo per scriverle. */
+export function ContractNotes({ contractId, notes }: { contractId: string; notes: string | null }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <Form action={updateContractNotes} onSuccess={() => setEditing(false)} className="space-y-2">
+        <input type="hidden" name="contractId" value={contractId} />
+        <TextareaField name="notes" label="Note" defaultValue={notes ?? ""} rows={3} />
+        <FormMessage />
+        <div className="flex gap-2">
+          <Submit size="sm" variant="secondary">
+            Salva
+          </Submit>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
+            Annulla
+          </button>
+        </div>
+      </Form>
+    );
+  }
+  if (!notes) {
+    return (
+      <button type="button" className="btn btn-ghost btn-sm -ml-2" onClick={() => setEditing(true)}>
+        <Plus size={16} aria-hidden="true" />
+        Aggiungi una nota
+      </button>
+    );
+  }
+  return (
+    <div>
+      <p className="text-xs text-muted">Note</p>
+      <p className="whitespace-pre-line text-sm text-ink">{notes}</p>
+      <button type="button" className="link mt-1 text-sm" onClick={() => setEditing(true)}>
+        Modifica la nota
+      </button>
+    </div>
+  );
+}
+
+/**
+ * «Altre azioni» in alto nella scheda: tornare in bozza, annullare o (per le bozze senza addebiti) eliminare. Quando non si
+ * può annullare perché la barca è in porto, lo spiega.
+ */
+export function ContractMoreMenu({
+  contractId,
+  status,
+  presence,
+  checkedIn,
+  number,
+  deletable,
+}: {
+  contractId: string;
+  status: string;
+  presence: string;
+  checkedIn: boolean;
+  number: string;
+  deletable: boolean;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  // Un clic fuori dal menu lo chiude.
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const d = ref.current;
+      if (d?.open && !d.contains(e.target as Node)) d.open = false;
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, []);
+  const draft = status === "bozza";
+  const waiting = status === "attivo" && presence === "atteso";
+  const inPort = status === "attivo" && (presence === "in_porto" || presence === "fuori");
+  return (
+    <details ref={ref} className="relative">
+      <summary className="btn btn-secondary list-none [&::-webkit-details-marker]:hidden">
+        <Ellipsis size={16} aria-hidden="true" />
+        Altre azioni
+      </summary>
+      <div className="absolute right-0 z-20 mt-2 flex w-72 flex-col gap-2 rounded-lg border border-line bg-card p-3 shadow-lg">
+        {draft &&
+          (deletable ? (
+            <ActionButton
+              action={deleteDraftAction}
+              fields={{ contractId }}
+              variant="danger"
+              size="sm"
+              className="w-full"
+              confirm="Eliminare questa bozza? Sparisce del tutto e non si può recuperare."
+            >
+              Elimina la bozza
+            </ActionButton>
+          ) : (
+            <>
+              <CancelContractButton contractId={contractId} draft />
+              <p className="text-xs text-muted">Questa bozza ha addebiti o numeri già usati: si annulla, non si elimina.</p>
+            </>
+          ))}
+        {waiting && !checkedIn && <RevertToDraftButton contractId={contractId} number={number} />}
+        {waiting && <CancelContractButton contractId={contractId} draft={false} />}
+        {waiting && (
+          <p className="text-xs text-muted">
+            Un contratto attivato non si elimina: annullandolo il posto torna libero e il numero resta nella numerazione.
+          </p>
+        )}
+        {inPort && (
+          <p className="text-sm text-muted">
+            La barca è in porto: il contratto non si può annullare. Per chiuderlo registra la partenza (anche in anticipo) da «In banchina».
+          </p>
+        )}
+      </div>
+    </details>
   );
 }
 

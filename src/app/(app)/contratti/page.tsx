@@ -94,6 +94,12 @@ export default page(async function ContractsPage({ searchParams }: { searchParam
         }
       />
 
+      {one(sp.eliminata) === "1" && (
+        <div className="mb-4">
+          <Notice tone="ok">Bozza eliminata.</Notice>
+        </div>
+      )}
+
       {numberGaps.length > 0 && (
         <div className="mb-4">
           <Notice>
