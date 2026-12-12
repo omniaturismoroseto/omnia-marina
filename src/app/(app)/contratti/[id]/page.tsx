@@ -19,7 +19,17 @@ import { listCharges } from "@/server/charges";
 import { extrasForDate } from "@/server/list-extras";
 import { loadPlanMap } from "@/server/plan-map";
 import { latestConsents } from "@/server/owners";
-import { ActivateForm, ArrivalQuestion, AddContractItemForm, CancelContractButton, ContractMetaForm, RemoveContractItemButton, RevertToDraftButton } from "./contract-forms";
+import {
+  ActivateForm,
+  ArrivalQuestion,
+  AddContractItemForm,
+  ContractMoreMenu,
+  ContractNotes,
+  RemoveContractItemButton,
+  SignContractForm,
+  SignedOnValue,
+} from "./contract-forms";
+import { draftDeletable } from "@/server/contracts";
 import { visibleUser } from "@/lib/account-manager";
 
 export const metadata: Metadata = { title: "Contratto" };
@@ -82,6 +92,8 @@ export default page(async function ContractPage({ params, searchParams }: { para
   const privacyMissing = !consents.get(c.ownerId)?.informativa?.granted;
   const insuranceExpired = boat.insuranceExpiry !== null && boat.insuranceExpiry < today;
   const open = c.status === "attivo" || c.status === "bozza";
+  // Una bozza senza addebiti né numeri sostituiti si elimina del tutto; le altre si annullano.
+  const deletable = c.status === "bozza" && (await draftDeletable(db, ctx.marinaId, id));
 
   return (
     <>
@@ -115,6 +127,16 @@ export default page(async function ContractPage({ params, searchParams }: { para
               <Printer size={16} aria-hidden="true" />
               Stampa
             </ButtonLink>
+            {open && (
+              <ContractMoreMenu
+                contractId={id}
+                status={c.status}
+                presence={c.presence}
+                checkedIn={c.checkedInAt !== null}
+                number={c.number ?? ""}
+                deletable={deletable}
+              />
+            )}
           </span>
         }
       />
@@ -181,7 +203,14 @@ export default page(async function ContractPage({ params, searchParams }: { para
             </Notice>
           )}
           {insuranceExpired && <Notice tone="bad">L&apos;assicurazione della barca è scaduta il {formatDate(boat.insuranceExpiry)}.</Notice>}
-          {!c.signedOn && c.status === "attivo" && <Notice>Il contratto non risulta ancora firmato: stampa, fai firmare e indica la data di firma.</Notice>}
+          {!c.signedOn && c.status === "attivo" && (
+            <Notice>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span>Il contratto non risulta ancora firmato: stampalo, fallo firmare e segna il giorno della firma.</span>
+                <SignContractForm contractId={id} today={today} />
+              </div>
+            </Notice>
+          )}
         </div>
       )}
 
@@ -208,13 +237,21 @@ export default page(async function ContractPage({ params, searchParams }: { para
                 [c.type === "transito" ? "Partenza" : "Fine", formatDate(c.endDate)],
                 ["Canone posto barca (IVA incl.)", <strong key="a">{formatMoney(c.amountCents)}</strong>],
                 ["Imponibile e IVA", `${formatMoney(netCents)} + ${formatMoney(vatCents)} (${c.vatRate}%)`],
-                ["Firmato il", c.signedOn ? formatDate(c.signedOn) : null],
+                [
+                  "Firmato il",
+                  c.signedOn ? open ? <SignedOnValue key="f" contractId={id} signedOn={c.signedOn} today={today} /> : formatDate(c.signedOn) : null,
+                ],
                 ["Sostituisce", replacedNumbers.length ? replacedNumbers.map((r) => `n. ${r.number}`).join(", ") : null],
                 ["Arrivo registrato", c.checkedInAt ? formatDateTime(c.checkedInAt) : null],
                 ["Partenza registrata", c.checkedOutAt ? formatDateTime(c.checkedOutAt) : null],
-                ["Note", c.notes],
+                ["Note", open ? null : c.notes],
               ]}
             />
+            {open && (
+              <div className="mt-4 border-t border-line-soft pt-3">
+                <ContractNotes contractId={id} notes={c.notes} />
+              </div>
+            )}
           </Card>
 
           <Card title="Altri spazi e spese" flush>
@@ -380,23 +417,6 @@ export default page(async function ContractPage({ params, searchParams }: { para
             </Card>
           )}
 
-          {open && (
-            <Card title="Firma e note">
-              <ContractMetaForm contractId={id} signedOn={c.signedOn} notes={c.notes} />
-            </Card>
-          )}
-
-          {c.status === "attivo" && c.presence === "atteso" && !c.checkedInAt && (
-            <Card title="Correggere il contratto">
-              <p className="mb-3 text-sm text-muted">
-                Per cambiare dati, posto o importo usa «Modifica»: il contratto prende un numero nuovo che sostituisce il {c.number}. Se invece
-                vuoi rifarlo da capo, riportalo in bozza: perde il numero {c.number} e gli addebiti non ancora incassati.
-              </p>
-              <RevertToDraftButton contractId={id} number={c.number ?? ""} />
-            </Card>
-          )}
-
-          {open && (c.presence === "atteso" || c.status === "bozza") && <CancelContractButton contractId={id} draft={c.status === "bozza"} />}
         </div>
       </div>
     </>

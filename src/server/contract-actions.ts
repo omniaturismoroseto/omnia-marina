@@ -23,7 +23,7 @@ import {
   type ContractItemInput,
 } from "@/lib/contract-items";
 import { categoryForBoat, grossQuote, occupiedUntil, pierRate, quoteStay, ratePierId, type QuoteLine } from "@/lib/pricing";
-import { activateContract, addContractItem, cancelContract, createContract, removeContractItem, revertToDraft, updateActiveContract, updateDraftContract } from "./contracts";
+import { activateContract, addContractItem, cancelContract, createContract, deleteDraftContract, removeContractItem, revertToDraft, updateActiveContract, updateDraftContract } from "./contracts";
 import { toFormState } from "./errors";
 import { extrasOfList, type ListExtra } from "./list-extras";
 import { byBerthCode } from "@/server/berth-order";
@@ -424,16 +424,51 @@ export async function cancelContractAction(_prev: FormState, formData: FormData)
   return { ok: true };
 }
 
-const metaSchema = z.object({ contractId: f.id(), signedOn: f.optDate(), notes: f.optText() });
-
-export async function updateContractMeta(_prev: FormState, formData: FormData): Promise<FormState> {
+// Elimina del tutto una bozza e torna all'elenco dei contratti.
+export async function deleteDraftAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(OFFICE);
-  const parsed = parseForm(metaSchema, formData);
+  const contractId = formId(formData, "contractId");
+  if (!contractId) return fail("Contratto non trovato.");
+  try {
+    await db.transaction(async (tx) => {
+      await deleteDraftContract(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, contractId);
+      await audit(ctx, "eliminazione", "contratto", contractId, "Bozza eliminata", tx);
+    });
+  } catch (err) {
+    return toFormState(err);
+  }
+  revalidatePath("/", "layout");
+  redirect("/contratti?eliminata=1");
+}
+
+const signedSchema = z.object({ contractId: f.id(), signedOn: f.optDate() });
+
+// Data di firma (vuota = non firmato), dall'avviso in alto o dal riepilogo.
+export async function updateContractSigned(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(OFFICE);
+  const parsed = parseForm(signedSchema, formData);
   if (!parsed.ok) return parsed.state;
-  const { contractId, signedOn, notes } = parsed.data;
+  const { contractId, signedOn } = parsed.data;
   const updated = await db
     .update(contracts)
-    .set({ signedOn, notes, updatedAt: new Date() })
+    .set({ signedOn, updatedAt: new Date() })
+    .where(and(eq(contracts.id, contractId), eq(contracts.marinaId, ctx.marinaId)))
+    .returning({ id: contracts.id });
+  if (updated.length === 0) return fail("Contratto non trovato.");
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Salvato." };
+}
+
+const notesSchema = z.object({ contractId: f.id(), notes: f.optText() });
+
+export async function updateContractNotes(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(OFFICE);
+  const parsed = parseForm(notesSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const { contractId, notes } = parsed.data;
+  const updated = await db
+    .update(contracts)
+    .set({ notes, updatedAt: new Date() })
     .where(and(eq(contracts.id, contractId), eq(contracts.marinaId, ctx.marinaId)))
     .returning({ id: contracts.id });
   if (updated.length === 0) return fail("Contratto non trovato.");

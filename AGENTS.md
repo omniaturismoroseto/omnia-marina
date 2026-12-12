@@ -172,6 +172,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   la scheda mostra l'avviso «Ristampa il contratto» (`?sostituito=`). Le rate dell'ormeggio mai incassate si ridividono il nuovo canone
   (`rebaseInstalments` in `src/lib/contract-rebase.ts`): le incassate restano, con tutto incassato nasce un addebito per la differenza,
   sotto il già incassato si annullano le aperte e si segnala il rimborso. Mostrare i numeri con `contractNumberLabel`.
+  Scheda del contratto: «Altre azioni» in alto (`ContractMoreMenu`: «Torna in bozza», «Annulla», «Elimina la bozza» = `deleteDraftContract`, solo
+  bozze senza addebiti né numeri sostituiti, `draftDeletable`; con la barca in porto spiega di registrare la partenza). Data di firma
+  nell'avviso giallo (`SignContractForm`) e nel riepilogo con matita (`SignedOnValue`), note in fondo al riepilogo (`ContractNotes`).
   «Indietro» e «Annulla»: il nuovo contratto torna alla scheda di barca o cliente, o alla mappa; la scheda del contratto torna da dove
   si è arrivati con `?da=cliente|barca|mappa`.
   Dopo il salvataggio o l'attivazione (`?attivato=1`) di un contratto già cominciato e con la barca attesa, la scheda chiede se è già in porto

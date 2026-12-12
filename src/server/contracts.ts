@@ -547,6 +547,32 @@ export async function removeContractItem(tx: Tx, actor: Actor, itemId: string) {
   return { contractId: c.id, title: itemTitle(item) };
 }
 
+/** Se una bozza si può eliminare del tutto: niente addebiti (nemmeno annullati) e nessun numero sostituito da tenere occupato. */
+export async function draftDeletable(tx: Tx | typeof db, marinaId: string, contractId: string): Promise<boolean> {
+  const [ch] = await tx
+    .select({ id: charges.id })
+    .from(charges)
+    .where(and(eq(charges.contractId, contractId), eq(charges.marinaId, marinaId)))
+    .limit(1);
+  if (ch) return false;
+  const [rn] = await tx
+    .select({ id: contractReplacedNumbers.id })
+    .from(contractReplacedNumbers)
+    .where(and(eq(contractReplacedNumbers.contractId, contractId), eq(contractReplacedNumbers.marinaId, marinaId)))
+    .limit(1);
+  return !rn;
+}
+
+// Elimina del tutto una bozza (con le sue voci). Le bozze con addebiti o con numeri sostituiti si annullano soltanto.
+export async function deleteDraftContract(tx: Tx, actor: Actor, contractId: string) {
+  const c = await loadContract(tx, actor.marinaId, contractId);
+  if (c.status !== "bozza") throw new DomainError("Si possono eliminare solo le bozze: un contratto attivato si annulla.");
+  if (!(await draftDeletable(tx, actor.marinaId, c.id))) {
+    throw new DomainError("Questa bozza ha addebiti o numeri già usati da tenere: annullala invece di eliminarla.");
+  }
+  await tx.delete(contracts).where(and(eq(contracts.id, c.id), eq(contracts.marinaId, actor.marinaId)));
+}
+
 // Annulla il contratto e gli addebiti non ancora incassati. Gli addebiti con incassi restano.
 export async function cancelContract(tx: Tx, actor: Actor, contractId: string) {
   const c = await loadContract(tx, actor.marinaId, contractId);

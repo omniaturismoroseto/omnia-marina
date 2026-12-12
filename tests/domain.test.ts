@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { db } from "@/db";
-import { berthCategories, berths, boats, charges, contractItems, contracts, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
+import { berthCategories, berths, boats, charges, contractItems, contractReplacedNumbers, contracts, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
 import { addDays, todayRome } from "@/lib/dates";
 import { deletePayment, importLedger, registerPayment, undoLedgerImport } from "@/server/accounting";
 import {
@@ -14,6 +14,7 @@ import {
   cancelContract,
   contractNumberGaps,
   createContract,
+  deleteDraftContract,
   recordMovement,
   removeContractItem,
   revertToDraft,
@@ -585,6 +586,23 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     await expect(db.transaction((tx) => updateActiveContract(tx, actor(b), c2.id, { ...edit, amountCents: 1 }))).rejects.toThrow(/non trovato/);
     const draft = await create(a, { startDate: "2041-04-01", endDate: "2041-04-02", status: "bozza" });
     await expect(db.transaction((tx) => updateActiveContract(tx, actor(a), draft.id, { ...edit, amountCents: 1 }))).rejects.toThrow(/solo i contratti attivi/);
+  });
+
+  it("elimina la bozza: solo bozze senza addebiti né numeri sostituiti, solo del proprio porto", async () => {
+    const draft = await create(a, { startDate: "2042-03-01", endDate: "2042-03-02", status: "bozza" });
+    // Un altro porto non la vede.
+    await expect(db.transaction((tx) => deleteDraftContract(tx, actor(b), draft.id))).rejects.toThrow(/non trovato/);
+    await db.transaction((tx) => deleteDraftContract(tx, actor(a), draft.id));
+    expect(await db.select().from(contracts).where(eq(contracts.id, draft.id))).toHaveLength(0);
+
+    // Un contratto attivato non si elimina.
+    const active = await create(a, { startDate: "2042-04-01", endDate: "2042-04-02", instalments: { count: 1, firstDueDate: "2042-04-01", everyMonths: 1 } });
+    await expect(db.transaction((tx) => deleteDraftContract(tx, actor(a), active.id))).rejects.toThrow(/solo le bozze/);
+
+    // Una bozza che tiene occupato un numero sostituito si annulla soltanto.
+    const kept = await create(a, { startDate: "2042-05-01", endDate: "2042-05-02", status: "bozza" });
+    await db.insert(contractReplacedNumbers).values({ marinaId: a.marinaId, contractId: kept.id, year: 2042, seq: 90, number: "2042/0090" });
+    await expect(db.transaction((tx) => deleteDraftContract(tx, actor(a), kept.id))).rejects.toThrow(/annullala/);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {
