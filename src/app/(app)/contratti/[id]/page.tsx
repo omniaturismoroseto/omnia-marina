@@ -165,11 +165,9 @@ export default page(async function ContractPage({ params, searchParams }: { para
         </div>
       )}
 
-      {/* Appena salvato o attivato un contratto già cominciato: la barca è già in porto? */}
+      {/* Appena salvato o attivato un contratto già cominciato: la barca è già in porto? (finestra sopra la scheda) */}
       {activated && c.status === "attivo" && c.presence === "atteso" && c.startDate <= today && (
-        <div className="mb-5">
-          <ArrivalQuestion contractId={id} startDate={c.startDate} today={today} />
-        </div>
+        <ArrivalQuestion contractId={id} startDate={c.startDate} today={today} />
       )}
 
       {open && (privacyMissing || insuranceExpired || !c.signedOn) && (

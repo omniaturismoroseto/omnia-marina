@@ -50,4 +50,29 @@ describe("posti adattati alla banchina", () => {
       expect(p.alongPx).toBeCloseTo(20, 5);
     }
   });
+
+  it("nell'editor un posto più largo, a contatto con gli altri, resta alla sua larghezza", () => {
+    // Larghezze 2,5 / 4 / 2,5 m, centri a contatto (1 px = 10 cm): nessun vuoto attorno al posto largo.
+    const berths: FitBerth[] = [
+      { id: "P1", x: 0, y: 0, angle: 0, lengthCm: 1000, beamCm: 250, boat: null },
+      { id: "P2", x: 32.5, y: 0, angle: 0, lengthCm: 1600, beamCm: 400, boat: null },
+      { id: "P3", x: 65, y: 0, angle: 0, lengthCm: 1000, beamCm: 250, boat: null },
+    ];
+    const out = fit(berths, true);
+    expect(out.places.get("P1")!.alongPx).toBeCloseTo(25, 5);
+    expect(out.places.get("P2")!.alongPx).toBeCloseTo(40, 5);
+    expect(out.places.get("P3")!.alongPx).toBeCloseTo(25, 5);
+  });
+
+  it("nell'editor una fila accorciata stringe tutti i posti nella stessa proporzione", () => {
+    const berths: FitBerth[] = [
+      { id: "P1", x: 0, y: 0, angle: 0, lengthCm: 1000, beamCm: 250, boat: null },
+      { id: "P2", x: 26, y: 0, angle: 0, lengthCm: 1600, beamCm: 400, boat: null },
+      { id: "P3", x: 52, y: 0, angle: 0, lengthCm: 1000, beamCm: 250, boat: null },
+    ];
+    const out = fit(berths, true);
+    expect(out.places.get("P1")!.alongPx).toBeCloseTo(20, 5);
+    expect(out.places.get("P2")!.alongPx).toBeCloseTo(32, 5);
+    expect(out.places.get("P3")!.alongPx).toBeCloseTo(20, 5);
+  });
 });

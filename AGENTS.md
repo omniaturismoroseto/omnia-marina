@@ -93,7 +93,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   codici): «Sposta: pontile o tratto / modulo / posto singolo». Modulo = posti collegati per vicinanza (`moduleOf`). Con un gruppo:
   trascinamento, frecce, rotazione (attorno al centro) e «Lunghezza ±1/±5 m» (`stretchRows` in `src/lib/plan-align.ts`: lungo la fila, ogni fila
   rimessa dritta e nello stesso ordine; i posti auto mai sovrapposti, i posti barca accorciano fino a `BERTH_MIN_SHARE` = 40% della larghezza
-  per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`); la linea
+  per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`: ogni posto alla sua larghezza, stretto in proporzione solo dove con un vicino non ci sta); la linea
   salvata segue solo con «pontile o tratto» e si risalva con la pianta.
   «Allinea in fila» (`alignRows`): file per verso della freccia (`bow` = `Drawing.stern`) e per poppa, non per centro (un posto lungo non
   fa una fila a sé); le estremità restano allineate su quella tra prua, centro e poppa già più in linea (rifarlo non sposta niente).
@@ -175,7 +175,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   «Indietro» e «Annulla»: il nuovo contratto torna alla scheda di barca o cliente, o alla mappa; la scheda del contratto torna da dove
   si è arrivati con `?da=cliente|barca|mappa`.
   Dopo il salvataggio o l'attivazione (`?attivato=1`) di un contratto già cominciato e con la barca attesa, la scheda chiede se è già in porto
-  (`ArrivalQuestion`): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
+  (`ArrivalQuestion`, finestra `<dialog>` aperta da sola): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
   a mezzogiorno di quel giorno).
 - Contratto stampato (`/contratti/[id]/stampa`, area diportista, anteprima in Impostazioni → Contratto): un solo componente
   (`ContractDocument` in `src/components/contract-document.tsx`). L'intestazione (logo, società, numero) è fissa; tutto il resto è il

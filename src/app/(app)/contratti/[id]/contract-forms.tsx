@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { itemHasPeriod, ITEM_KINDS, SERVICE_ITEM_KIND, SERVICE_VAT_RATES } from "@/lib/contract-items";
 import { annualEnd, formatDate, isValidISODate } from "@/lib/dates";
@@ -22,14 +22,21 @@ import {
 /**
  * Domanda dopo aver salvato o attivato un contratto che è già cominciato: la barca è già in porto? Con «Sì» registra subito
  * l'arrivo (niente secondo passaggio in banchina); se il contratto è iniziato prima di oggi si sceglie il giorno dell'arrivo:
- * quello di inizio del contratto o un altro. «No» chiude la domanda e la barca resta attesa.
+ * quello di inizio del contratto o un altro. «No» chiude la domanda e la barca resta attesa. Si apre da sola come finestra
+ * sopra la scheda, appena il contratto è attivato.
  */
 export function ArrivalQuestion({ contractId, startDate, today }: { contractId: string; startDate: string; today: string }) {
   const [hidden, setHidden] = useState(false);
   const [when, setWhen] = useState<"inizio" | "altro">("inizio");
   const [other, setOther] = useState(today);
   const past = startDate < today;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (d && !d.open) d.showModal();
+  }, []);
   const close = () => {
+    dialogRef.current?.close();
     setHidden(true);
     // Ricaricando la pagina la domanda non torna.
     const url = new URL(window.location.href);
@@ -39,12 +46,20 @@ export function ArrivalQuestion({ contractId, startDate, today }: { contractId: 
   };
   if (hidden) return null;
   return (
-    <div className="rounded-lg border border-sea/30 bg-sea-soft/60 p-4">
+    <dialog
+      ref={dialogRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-lg bg-card p-5 shadow-xl backdrop:bg-ink/40"
+      aria-label="La barca è già arrivata in porto?"
+    >
       <Form action={registerMovement} onSuccess={close} className="space-y-3">
         <input type="hidden" name="contractId" value={contractId} />
         <input type="hidden" name="kind" value="arrivo" />
         {past && <input type="hidden" name="arrivedOn" value={when === "inizio" ? startDate : other} />}
-        <p className="text-[15px] font-semibold text-ink">La barca è già arrivata in porto?</p>
+        <h2 className="text-lg font-semibold text-ink">La barca è già arrivata in porto?</h2>
         <p className="text-sm text-muted">
           Se è già qui registro subito l&apos;arrivo, così non serve farlo dopo dalla banchina. Se non è ancora arrivata resta «attesa».
         </p>
@@ -81,7 +96,7 @@ export function ArrivalQuestion({ contractId, startDate, today }: { contractId: 
           </button>
         </div>
       </Form>
-    </div>
+    </dialog>
   );
 }
 
