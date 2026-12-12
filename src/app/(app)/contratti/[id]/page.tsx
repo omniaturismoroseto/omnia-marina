@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { Pencil, Printer } from "@/components/icons";
 import { MovementButtons } from "@/components/movement-buttons";
 import { page } from "@/components/page";
 import { ChargeStatusBadge, ContractStatusBadge, PresenceBadge } from "@/components/status";
 import { Badge, ButtonLink, Card, Details, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { db } from "@/db";
-import { berths, boats, contractItems, contracts, movements, owners, users } from "@/db/schema";
+import { berths, boats, contractItems, contractReplacedNumbers, contracts, movements, owners, users } from "@/db/schema";
 import { itemTitle, sortItems } from "@/lib/contract-items";
 import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDate, formatDateTime, todayRome } from "@/lib/dates";
@@ -34,6 +34,12 @@ export default page(async function ContractPage({ params, searchParams }: { para
   const reopenedNumber = one(sp.riaperto);
   const gap = one(sp.buco) === "1";
   const edited = one(sp.modificato) === "1";
+  // Contratto attivo modificato: numero sostituito, eventuale rimborso o addebito per la differenza.
+  const replacedNumber = one(sp.sostituito);
+  const refundCents = Number(one(sp.rimborso) ?? 0) || 0;
+  const extraCents = Number(one(sp.adeguamento) ?? 0) || 0;
+  // Da dove si è arrivati (scheda cliente, scheda barca, mappa): lì porta «indietro».
+  const from = one(sp.da);
 
   const [row] = await db
     .select({ contract: contracts, ownerName: owners.displayName, boat: boats, berthCode: berths.code })
@@ -61,6 +67,11 @@ export default page(async function ContractPage({ params, searchParams }: { para
     // Per scegliere il posto auto dalla mappa aggiungendo una voce (solo se il contratto è ancora aperto).
     c.status === "attivo" || c.status === "bozza" ? loadPlanMap(ctx.marinaId) : null,
   ]);
+  const replacedNumbers = await db
+    .select({ number: contractReplacedNumbers.number })
+    .from(contractReplacedNumbers)
+    .where(and(eq(contractReplacedNumbers.contractId, id), eq(contractReplacedNumbers.marinaId, ctx.marinaId)))
+    .orderBy(asc(contractReplacedNumbers.createdAt));
   const items = sortItems(itemRows);
   const itemsTotal = items.reduce((sum, it) => sum + it.amountCents, 0);
 
@@ -76,7 +87,15 @@ export default page(async function ContractPage({ params, searchParams }: { para
     <>
       <PageHeader
         title={c.number ? `Contratto ${c.number}` : "Contratto in bozza"}
-        back={{ href: "/contratti", label: "Contratti" }}
+        back={
+          from === "cliente"
+            ? { href: `/clienti/${c.ownerId}`, label: row.ownerName }
+            : from === "barca"
+              ? { href: `/barche/${boat.id}`, label: boat.name }
+              : from === "mappa" && c.berthId
+                ? { href: `/mappa?posto=${c.berthId}`, label: "Mappa" }
+                : { href: "/contratti", label: "Contratti" }
+        }
         description={
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge>{CONTRACT_TYPE_LABEL[c.type]}</Badge>
@@ -86,7 +105,7 @@ export default page(async function ContractPage({ params, searchParams }: { para
         }
         actions={
           <span className="flex flex-wrap gap-2">
-            {c.status === "bozza" && (
+            {(c.status === "bozza" || c.status === "attivo") && (
               <ButtonLink href={`/contratti/${id}/modifica`}>
                 <Pencil size={16} aria-hidden="true" />
                 Modifica
@@ -99,6 +118,33 @@ export default page(async function ContractPage({ params, searchParams }: { para
           </span>
         }
       />
+
+      {replacedNumber && c.status === "attivo" && c.number && (
+        <div className="mb-5">
+          <Notice tone="warn">
+            <span className="block">
+              Contratto modificato: il nuovo numero <strong>{c.number}</strong> sostituisce il n. <strong>{replacedNumber}</strong>.{" "}
+              <strong>Ristampa il contratto</strong> e fallo firmare di nuovo: la copia con il numero {replacedNumber} non vale più.
+            </span>
+            {extraCents > 0 && (
+              <span className="mt-1 block">
+                Le rate erano già tutte incassate: c&apos;è un nuovo addebito di <strong>{formatMoney(extraCents)}</strong> per la differenza.
+              </span>
+            )}
+            {refundCents > 0 && (
+              <span className="mt-1 block">
+                È già stato incassato <strong>{formatMoney(refundCents)}</strong> più del nuovo canone: registra il rimborso in contabilità.
+              </span>
+            )}
+            <span className="mt-2 block">
+              <ButtonLink href={`/contratti/${id}/stampa`}>
+                <Printer size={16} aria-hidden="true" />
+                Ristampa il contratto
+              </ButtonLink>
+            </span>
+          </Notice>
+        </div>
+      )}
 
       {(activated || reopenedNumber || edited) && (
         <div className="mb-5">
@@ -165,6 +211,7 @@ export default page(async function ContractPage({ params, searchParams }: { para
                 ["Canone posto barca (IVA incl.)", <strong key="a">{formatMoney(c.amountCents)}</strong>],
                 ["Imponibile e IVA", `${formatMoney(netCents)} + ${formatMoney(vatCents)} (${c.vatRate}%)`],
                 ["Firmato il", c.signedOn ? formatDate(c.signedOn) : null],
+                ["Sostituisce", replacedNumbers.length ? replacedNumbers.map((r) => `n. ${r.number}`).join(", ") : null],
                 ["Arrivo registrato", c.checkedInAt ? formatDateTime(c.checkedInAt) : null],
                 ["Partenza registrata", c.checkedOutAt ? formatDateTime(c.checkedOutAt) : null],
                 ["Note", c.notes],
@@ -344,7 +391,8 @@ export default page(async function ContractPage({ params, searchParams }: { para
           {c.status === "attivo" && c.presence === "atteso" && !c.checkedInAt && (
             <Card title="Correggere il contratto">
               <p className="mb-3 text-sm text-muted">
-                Per cambiare dati, posto o importo riporta il contratto in bozza: perde il numero {c.number} e gli addebiti non ancora incassati.
+                Per cambiare dati, posto o importo usa «Modifica»: il contratto prende un numero nuovo che sostituisce il {c.number}. Se invece
+                vuoi rifarlo da capo, riportalo in bozza: perde il numero {c.number} e gli addebiti non ancora incassati.
               </p>
               <RevertToDraftButton contractId={id} number={c.number ?? ""} />
             </Card>

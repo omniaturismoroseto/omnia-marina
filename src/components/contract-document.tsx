@@ -1,8 +1,8 @@
 import { Fragment } from "react";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { PortLogo } from "@/components/port-logo";
 import { db } from "@/db";
-import { berths, boats, contractItems, contracts, marinas, owners } from "@/db/schema";
+import { berths, boats, contractItems, contractReplacedNumbers, contracts, marinas, owners } from "@/db/schema";
 import { SERVICE_ITEM_KIND, itemHasPeriod, itemTitle, sortItems } from "@/lib/contract-items";
 import { formatDate, todayRome } from "@/lib/dates";
 import { auxEngine, describeEngine, mainEngine } from "@/lib/engines";
@@ -10,42 +10,17 @@ import { formatDimensions, formatMoney } from "@/lib/format";
 import { portLogo } from "@/lib/logo";
 import { CONTRACT_ITEM_LABEL, CONTRACT_TYPE_LABEL } from "@/lib/labels";
 import { marinaAddress } from "@/lib/templates";
-import { CONTRACT_PARTS, type ContractPartKey } from "@/lib/contract-texts";
+import { contractPart } from "@/lib/contract-texts";
+import { defaultContractTemplate, parseTemplate, type TemplatePiece } from "@/lib/contract-template";
 import { listCharges } from "@/server/charges";
 
-// Il contratto come si stampa: lo usano la stampa dell'ufficio (/contratti/[id]/stampa) e l'area diportista.
-// Gli articoli 1-3 si compongono qui con i dati del contratto, dal 4 in poi il testo del porto.
+// Il contratto come si stampa: lo usano la stampa dell'ufficio (/contratti/[id]/stampa), l'area diportista e l'anteprima in
+// Impostazioni → Contratto. Il testo è il modello del porto (src/lib/contract-template.ts): qui i campi tra graffe diventano i dati.
 
 /** Valore in evidenza, oppure una riga da compilare a mano se il dato manca. */
 function V({ children, blank = "____________" }: { children?: React.ReactNode; blank?: string }) {
   const empty = children === null || children === undefined || children === "";
   return empty ? <span className="text-muted">{blank}</span> : <strong>{children}</strong>;
-}
-
-/** Testo libero delle condizioni: ogni riga che inizia con "N)" apre un articolo con il numero in grassetto. */
-function Terms({ text }: { text: string }) {
-  return (
-    <>
-      {text
-        .replace(/\r\n/g, "\n")
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .map((line, i) => {
-          const m = /^(\d+\))\s*(.*)$/.exec(line.trim());
-          return (
-            <p key={i} className={m ? "mt-2" : "mt-1"}>
-              {m ? (
-                <>
-                  <strong>{m[1]}</strong> {m[2]}
-                </>
-              ) : (
-                line
-              )}
-            </p>
-          );
-        })}
-    </>
-  );
 }
 
 function Signatures({ tenant, lessor }: { tenant: React.ReactNode; lessor: React.ReactNode }) {
@@ -54,23 +29,6 @@ function Signatures({ tenant, lessor }: { tenant: React.ReactNode; lessor: React
       <p className="border-t border-ink pt-1">{tenant}</p>
       <p className="border-t border-ink pt-1">{lessor}</p>
     </div>
-  );
-}
-
-/**
- * Una parte del contratto con il testo scelto dal porto (o il predefinito): i campi tra graffe diventano i dati, in grassetto
- * quelli in `bold`. Un campo che non si conosce resta com'è scritto.
- */
-function Part({ texts, part, values = {}, bold = [] }: { texts: Record<string, string>; part: ContractPartKey; values?: Record<string, string>; bold?: string[] }) {
-  const text = texts[part]?.trim() || CONTRACT_PARTS.find((p) => p.key === part)!.text;
-  return (
-    <>
-      {text.split(/(\{\w+\})/).map((piece, i) => {
-        const m = /^\{(\w+)\}$/.exec(piece);
-        if (!m || !(m[1] in values)) return <Fragment key={i}>{piece}</Fragment>;
-        return bold.includes(m[1]) && values[m[1]] ? <strong key={i}>{values[m[1]]}</strong> : <Fragment key={i}>{values[m[1]]}</Fragment>;
-      })}
-    </>
   );
 }
 
@@ -113,16 +71,35 @@ export async function loadContractDocument(marinaId: string, contractId: string)
 
 export type ContractDocumentRow = NonNullable<Awaited<ReturnType<typeof loadContractDocument>>>;
 
-export async function ContractDocument({ marinaId, row }: { marinaId: string; row: ContractDocumentRow }) {
+/** Il testo del contratto del porto: quello scritto in Impostazioni → Contratto o, se manca, il modello dalle parti di prima. */
+export function marinaContractTemplate(marina: typeof marinas.$inferSelect): string {
+  return (
+    marina.contractTemplate?.trim() ||
+    defaultContractTemplate({ texts: marina.contractTexts, terms: marina.contractTerms, approval: marina.contractApprovalText, summary: marina.contractSummary })
+  );
+}
+
+// Campi che restano in tondo (frasi o pezzi di frase); tutti gli altri dati, importi compresi, vanno in grassetto.
+const PLAIN_FIELDS = new Set(["sede", "piva", "porto", "luogo", "pagamento", "iva", "titolo_spazi", "conduttore", "unita", "scadenze", "spese", "tipo"]);
+
+const isEmpty = (v: React.ReactNode) => v === null || v === undefined || v === "" || v === false;
+
+export async function ContractDocument({ marinaId, row, template }: { marinaId: string; row: ContractDocumentRow; template?: string }) {
   const { contract: c, owner, boat, berth } = row;
 
-  const [[marina], itemRows, chargeRows] = await Promise.all([
+  const [[marina], itemRows, chargeRows, [replaced]] = await Promise.all([
     db.select().from(marinas).where(eq(marinas.id, marinaId)),
     db
       .select()
       .from(contractItems)
       .where(and(eq(contractItems.contractId, row.contract.id), eq(contractItems.marinaId, marinaId))),
     listCharges(marinaId, todayRome(), { contractId: row.contract.id }),
+    db
+      .select({ number: contractReplacedNumbers.number })
+      .from(contractReplacedNumbers)
+      .where(and(eq(contractReplacedNumbers.contractId, row.contract.id), eq(contractReplacedNumbers.marinaId, marinaId)))
+      .orderBy(desc(contractReplacedNumbers.createdAt))
+      .limit(1),
   ]);
 
   const items = sortItems(itemRows);
@@ -146,10 +123,265 @@ export async function ContractDocument({ marinaId, row }: { marinaId: string; ro
   const titleExtras = [...new Set(spaces.map((it) => TITLE_PART[it.kind]))];
   const lessor = marina.legalName || marina.name;
   const logo = portLogo(marina);
-  const place = marina.city || "________________";
-  // Testi scelti dal porto (Impostazioni → Porto → Testo del contratto); quelli assenti sono i predefiniti.
   const texts = marina.contractTexts ?? {};
-  const sign = { tenant: <Part texts={texts} part="signTenant" />, lessor: <Part texts={texts} part="signLessor" /> };
+  const lines = parseTemplate(template ?? marinaContractTemplate(marina));
+
+  const tenant = isCompany ? (
+    <>
+      alla società <V>{owner.displayName}</V>, P. IVA <V>{owner.vatNumber}</V>
+      {owner.fiscalCode && owner.fiscalCode !== owner.vatNumber ? <>, codice fiscale {owner.fiscalCode}</> : null}, con sede in <V>{residence}</V> alla{" "}
+      <V>{owner.address}</V>, telefono <V>{owner.phone}</V>, e-mail <V>{owner.email}</V>
+      {owner.pec ? <>, PEC {owner.pec}</> : null}, in persona del legale rappresentante pro tempore, di seguito denominata <em>Conduttore</em>,
+    </>
+  ) : (
+    <>
+      al sig. / alla sig.ra <V>{owner.displayName}</V>, nato/a a <V>{owner.birthPlace}</V> il <V>{owner.birthDate ? formatDate(owner.birthDate) : null}</V>,
+      residente in <V>{residence}</V> alla <V>{owner.address}</V>, codice fiscale <V>{owner.fiscalCode}</V>
+      {owner.vatNumber ? <>, P. IVA {owner.vatNumber}</> : null}, telefono <V>{owner.phone}</V>, e-mail <V>{owner.email}</V>
+      {owner.idDocType ? (
+        <>
+          , documento {owner.idDocType} n. {owner.idDocNumber}
+        </>
+      ) : null}
+      , di seguito denominato/a <em>Conduttore</em>,
+    </>
+  );
+
+  const unit = (
+    <>
+      proprietario della seguente unità da diporto: nome <V>{boat.name}</V>
+      {boat.registration ? <>, matricola {boat.registration}</> : null}, cantiere <V>{boat.builder}</V>, modello <V>{boat.model}</V>, valore dichiarato{" "}
+      <V>{boat.declaredValueCents !== null ? formatMoney(boat.declaredValueCents) : null}</V>, lunghezza fuori tutta <V>{boat.lengthCm} cm</V>, larghezza fuori
+      tutta <V>{boat.beamCm} cm</V>, pescaggio massimo <V>{boat.draftCm ? `${boat.draftCm} cm` : null}</V>, motorizzazione <V>{engine}</V>
+      {aux ? <>, motorizzazione ausiliaria {aux}</> : null}, assicurata per la responsabilità civile verso terzi con la Compagnia <V>{boat.insuranceCompany}</V>,
+      polizza n. <V>{boat.insurancePolicy}</V>
+      {boat.insuranceExpiry ? <>, con scadenza il {formatDate(boat.insuranceExpiry)}</> : null}.
+    </>
+  );
+
+  const extrasSentence = (
+    <>
+      {gestione || rifiuti ? (
+        <>
+          Il conduttore, contestualmente alla stipula del presente contratto, unitamente al pagamento del canone di locazione, si impegna altresì
+          {gestione && (
+            <>
+              {" "}
+              al pagamento delle spese di gestione comuni relative al periodo di locazione pari a <strong>{formatMoney(gestione.amountCents)}</strong>
+            </>
+          )}
+          {gestione && rifiuti && " e"}
+          {rifiuti && (
+            <>
+              {" "}
+              al rimborso della quota rifiuti pari a <strong>{formatMoney(rifiuti.amountCents)}</strong>
+            </>
+          )}
+          .
+        </>
+      ) : (
+        <>Per il periodo di locazione non sono previste spese di gestione comuni né quota rifiuti.</>
+      )}
+      {services.length > 0 && (
+        <>
+          {" "}
+          Sono inoltre dovuti i seguenti importi:{" "}
+          {services.map((it, i) => (
+            <Fragment key={it.id}>
+              {i > 0 && (i === services.length - 1 ? " e " : "; ")}
+              {itemTitle(it)} <strong>{formatMoney(it.amountCents)}</strong>
+              {it.vatRate === 0 ? " (senza IVA)" : ""}
+            </Fragment>
+          ))}
+          .
+        </>
+      )}
+    </>
+  );
+
+  const values: Record<string, React.ReactNode> = {
+    locatore: lessor,
+    sede: marina.address || marina.city ? ` con sede in ${[marina.city, marina.address ? `alla ${marina.address}` : null].filter(Boolean).join(" ")}` : "",
+    piva: marina.vatNumber ? `, P. IVA ${marina.vatNumber}` : "",
+    porto: marina.name,
+    luogo: marina.city || "________________",
+    conduttore: tenant,
+    cliente: owner.displayName,
+    codice_fiscale: owner.fiscalCode ?? "",
+    unita: unit,
+    barca: boat.name,
+    misure: formatDimensions(boat.lengthCm, boat.beamCm),
+    numero: c.number ?? "BOZZA",
+    tipo: CONTRACT_TYPE_LABEL[c.type].toLowerCase(),
+    posto: berth?.code ?? "____",
+    inizio: formatDate(c.startDate),
+    fine: formatDate(c.endDate),
+    titolo_spazi: titleExtras.length > 0 ? ` – di area all'aperto per ${titleExtras.join(", ")}` : "",
+    data_firma: c.signedOn ? formatDate(c.signedOn) : "____/____/________",
+    canone_posto: formatMoney(c.amountCents),
+    canone: formatMoney(rentCents),
+    spese_totale: formatMoney(extrasCents),
+    totale: formatMoney(rentCents + extrasCents),
+    iva: String(c.vatRate),
+    pagamento: schedule.length > 1 ? "alle scadenze di seguito indicate" : "e contestualmente alla stipula del presente contratto",
+    scadenze:
+      schedule.length > 1 ? (
+        <>
+          Scadenze di pagamento (canone e spese):{" "}
+          {schedule.map(([date, cents], i) => (
+            <span key={date} className="whitespace-nowrap tabular-nums">
+              {i > 0 && "; "}
+              {formatDate(date)} <strong>{formatMoney(cents)}</strong>
+            </span>
+          ))}
+          .
+        </>
+      ) : null,
+    spese: extrasSentence,
+  };
+
+  const blocks: Record<string, React.ReactNode> = {
+    sintesi: (
+      <section className="mt-4 break-inside-avoid rounded-md border border-ink/40 px-4 py-3 text-left">
+        <p className="text-[0.85em] font-bold tracking-wider uppercase">In sintesi</p>
+        <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4 print:grid-cols-4">
+          <Fact label="Posto barca">{berth?.code ?? "—"}</Fact>
+          <Fact label="Unità">
+            {boat.name}
+            <span className="block font-normal">{formatDimensions(boat.lengthCm, boat.beamCm)}</span>
+          </Fact>
+          <Fact label={`Periodo ${CONTRACT_TYPE_LABEL[c.type].toLowerCase()}`}>
+            <span className="whitespace-nowrap">dal {formatDate(c.startDate)}</span> <span className="whitespace-nowrap">al {formatDate(c.endDate)}</span>
+          </Fact>
+          <Fact label="Assicurazione RC">{boat.insuranceExpiry ? `scade il ${formatDate(boat.insuranceExpiry)}` : "—"}</Fact>
+          <Fact label="Canone (IVA incl.)">
+            <strong className="tabular-nums">{formatMoney(rentCents)}</strong>
+          </Fact>
+          <Fact label="Spese e servizi">
+            {extrasCents > 0 ? <strong className="tabular-nums">{formatMoney(extrasCents)}</strong> : "nessuna"}
+          </Fact>
+          <Fact label="Totale">
+            <strong className="tabular-nums">{formatMoney(rentCents + extrasCents)}</strong>
+          </Fact>
+          <Fact label={schedule.length > 1 ? "Rate" : "Pagamento"}>
+            {schedule.length > 1 ? `${schedule.length}, la prima il ${formatDate(schedule[0][0])}` : "alla firma"}
+          </Fact>
+        </dl>
+      </section>
+    ),
+    elenco_spazi: (
+      <ul className="mt-1 list-none space-y-0.5 pl-3">
+        <li>
+          – la porzione di banchina e specchio acqueo antistante individuata al numero <V>{berth?.code}</V>
+          {c.type === "annuale" && <> e uno spazio all&apos;aperto nelle aree portuali per la sosta a secco della propria unità da diporto</>}, con inizio il{" "}
+          <strong>{formatDate(c.startDate)}</strong> e termine il <strong>{formatDate(c.endDate)}</strong>;
+        </li>
+        {spaces.map((it) => (
+          <li key={it.id}>
+            – {SPACE_PHRASE[it.kind](it.reference)}, {it.annual ? "per l'anno solare, " : ""}con inizio il <strong>{formatDate(it.startDate)}</strong> e
+            termine il <strong>{formatDate(it.endDate)}</strong>;
+          </li>
+        ))}
+      </ul>
+    ),
+    // Importi sempre in grassetto, non solo il totale.
+    tabella_canone: (
+      <table className="mt-1 ml-3 w-[calc(100%-0.75rem)]">
+        <tbody>
+          <tr>
+            <td className="py-0.5 pr-3">
+              locazione del tratto di banchina e specchio acqueo antistante{c.type === "annuale" ? " e dello spazio per la sosta a secco" : ""}
+              {berth ? ` (posto ${berth.code})` : ""}
+            </td>
+            <td className="py-0.5 text-right font-bold whitespace-nowrap tabular-nums">{formatMoney(c.amountCents)}</td>
+          </tr>
+          {spaces.map((it) => (
+            <tr key={it.id}>
+              <td className="py-0.5 pr-3">
+                locazione {it.annual ? "annuale " : ""}
+                {it.kind === "auto_coperto" || it.kind === "auto_scoperto" ? "del" : "dello"} {CONTRACT_ITEM_LABEL[it.kind].toLowerCase()}
+                {it.reference ? ` n. ${it.reference}` : ""}
+              </td>
+              <td className="py-0.5 text-right font-bold whitespace-nowrap tabular-nums">{formatMoney(it.amountCents)}</td>
+            </tr>
+          ))}
+          {spaces.length > 0 && (
+            <tr className="border-t border-line">
+              <td className="py-0.5 pr-3 font-semibold">totale canone di locazione</td>
+              <td className="py-0.5 text-right font-bold whitespace-nowrap tabular-nums">{formatMoney(rentCents)}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    ),
+    firme: <Signatures tenant={contractPart(texts, "signTenant")} lessor={contractPart(texts, "signLessor")} />,
+  };
+
+  // Un pezzo di riga: testo (anche **grassetto**) o campo; un campo sconosciuto resta com'è scritto.
+  const piece = (p: TemplatePiece, i: number) => {
+    if (p.kind === "text") return p.bold ? <strong key={i}>{p.text}</strong> : <Fragment key={i}>{p.text}</Fragment>;
+    if (!(p.field in values)) return <Fragment key={i}>{`{${p.field}}`}</Fragment>;
+    const v = values[p.field];
+    if (isEmpty(v)) return null;
+    return p.bold || !PLAIN_FIELDS.has(p.field) ? <strong key={i}>{v}</strong> : <Fragment key={i}>{v}</Fragment>;
+  };
+  // Riga fatta solo di campi vuoti (es. {scadenze} quando si paga alla firma): non si stampa.
+  const blank = (pieces: TemplatePiece[]) =>
+    pieces.every((p) => (p.kind === "text" ? p.text.trim() === "" : p.field in values && isEmpty(values[p.field])));
+
+  const body: React.ReactNode[] = [];
+  lines.forEach((line, i) => {
+    if (line.kind === "space") {
+      body.push(<div key={i} className="h-2" aria-hidden="true" />);
+      return;
+    }
+    if (line.kind === "block") {
+      if (line.field === "firme") {
+        // Luogo e data restano sulla stessa pagina delle firme.
+        const prev = lines[i - 1];
+        const keep = prev && prev.kind === "text" ? body.pop() : null;
+        body.push(
+          <section key={i} className="mt-4 break-inside-avoid">
+            {keep}
+            {blocks.firme}
+          </section>,
+        );
+      } else body.push(<Fragment key={i}>{blocks[line.field]}</Fragment>);
+      return;
+    }
+    if (blank(line.pieces)) return;
+    const content = line.pieces.map(piece);
+    if (line.kind === "title")
+      body.push(
+        <h1 key={i} className="mt-4 text-center text-[14px] font-bold uppercase print:text-[13px]">
+          {content}
+        </h1>,
+      );
+    else if (line.kind === "center")
+      body.push(
+        <p key={i} className="my-2 text-center font-bold">
+          {content}
+        </p>,
+      );
+    else if (line.kind === "article")
+      body.push(
+        <p key={i} className="mt-2">
+          <strong>{line.number}</strong> {content}
+        </p>,
+      );
+    else if (line.kind === "item")
+      body.push(
+        <p key={i} className="mt-0.5 pl-3">
+          – {content}
+        </p>,
+      );
+    else
+      body.push(
+        <p key={i} className="mt-1.5">
+          {content}
+        </p>,
+      );
+  });
 
   return (
     <>
@@ -173,228 +405,11 @@ export async function ContractDocument({ marinaId, row }: { marinaId: string; ro
             ) : (
               <p className="font-display text-xl font-semibold tracking-wider text-bad">BOZZA</p>
             )}
+            {/* Contratto attivo modificato: il nuovo numero sostituisce il precedente. */}
+            {c.number && replaced && <p className="text-xs text-muted">sostituisce il n. {replaced.number}</p>}
           </div>
         </header>
-
-        <h1 className="mt-4 text-center text-[14px] font-bold uppercase print:text-[13px]">
-          <Part texts={texts} part="title" />
-          {titleExtras.length > 0 && <> – di area all&apos;aperto per {titleExtras.join(", ")}</>}
-        </h1>
-
-        {/* Riepilogo: i dati che il cliente cerca per primi, ripresi dagli articoli 1-3 che restano il testo che vale. */}
-        {marina.contractSummary && (
-        <section className="mt-4 break-inside-avoid rounded-md border border-ink/40 px-4 py-3 text-left">
-          <p className="text-[0.85em] font-bold tracking-wider uppercase">In sintesi</p>
-          <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4 print:grid-cols-4">
-            <Fact label="Posto barca">{berth?.code ?? "—"}</Fact>
-            <Fact label="Unità">
-              {boat.name}
-              <span className="block font-normal">{formatDimensions(boat.lengthCm, boat.beamCm)}</span>
-            </Fact>
-            <Fact label={`Periodo ${CONTRACT_TYPE_LABEL[c.type].toLowerCase()}`}>
-              <span className="whitespace-nowrap">dal {formatDate(c.startDate)}</span> <span className="whitespace-nowrap">al {formatDate(c.endDate)}</span>
-            </Fact>
-            <Fact label="Assicurazione RC">{boat.insuranceExpiry ? `scade il ${formatDate(boat.insuranceExpiry)}` : "—"}</Fact>
-            <Fact label="Canone (IVA incl.)">
-              <span className="tabular-nums">{formatMoney(rentCents)}</span>
-            </Fact>
-            <Fact label="Spese e servizi">
-              <span className="tabular-nums">{extrasCents > 0 ? formatMoney(extrasCents) : "nessuna"}</span>
-            </Fact>
-            <Fact label="Totale">
-              <span className="tabular-nums">{formatMoney(rentCents + extrasCents)}</span>
-            </Fact>
-            <Fact label={schedule.length > 1 ? "Rate" : "Pagamento"}>
-              {schedule.length > 1 ? `${schedule.length}, la prima il ${formatDate(schedule[0][0])}` : "alla firma"}
-            </Fact>
-          </dl>
-        </section>
-        )}
-
-        <p className="mt-4">
-          <Part texts={texts} part="opening" />
-        </p>
-        <p className="mt-1.5">
-          <Part
-            texts={texts}
-            part="lessor"
-            bold={["locatore"]}
-            values={{
-              locatore: lessor,
-              sede: marina.address || marina.city ? ` con sede in ${[marina.city, marina.address ? `alla ${marina.address}` : null].filter(Boolean).join(" ")}` : "",
-              piva: marina.vatNumber ? `, P. IVA ${marina.vatNumber}` : "",
-              porto: marina.name,
-            }}
-          />
-        </p>
-        <p className="my-2 text-center font-bold">
-          <Part texts={texts} part="verb" />
-        </p>
-
-        {isCompany ? (
-          <p>
-            alla società <V>{owner.displayName}</V>, P. IVA <V>{owner.vatNumber}</V>
-            {owner.fiscalCode && owner.fiscalCode !== owner.vatNumber ? <>, codice fiscale {owner.fiscalCode}</> : null}, con sede in <V>{residence}</V> alla{" "}
-            <V>{owner.address}</V>, telefono <V>{owner.phone}</V>, e-mail <V>{owner.email}</V>
-            {owner.pec ? <>, PEC {owner.pec}</> : null}, in persona del legale rappresentante pro tempore, di seguito denominata <em>Conduttore</em>,
-          </p>
-        ) : (
-          <p>
-            al sig. / alla sig.ra <V>{owner.displayName}</V>, nato/a a <V>{owner.birthPlace}</V> il{" "}
-            <V>{owner.birthDate ? formatDate(owner.birthDate) : null}</V>, residente in <V>{residence}</V> alla <V>{owner.address}</V>, codice fiscale{" "}
-            <V>{owner.fiscalCode}</V>
-            {owner.vatNumber ? <>, P. IVA {owner.vatNumber}</> : null}, telefono <V>{owner.phone}</V>, e-mail <V>{owner.email}</V>
-            {owner.idDocType ? (
-              <>
-                , documento {owner.idDocType} n. {owner.idDocNumber}
-              </>
-            ) : null}
-            , di seguito denominato/a <em>Conduttore</em>,
-          </p>
-        )}
-
-        <p className="mt-2">
-          proprietario della seguente unità da diporto: nome <V>{boat.name}</V>
-          {boat.registration ? <>, matricola {boat.registration}</> : null}, cantiere <V>{boat.builder}</V>, modello <V>{boat.model}</V>, valore dichiarato{" "}
-          <V>{boat.declaredValueCents !== null ? formatMoney(boat.declaredValueCents) : null}</V>, lunghezza fuori tutta <V>{boat.lengthCm} cm</V>, larghezza
-          fuori tutta <V>{boat.beamCm} cm</V>, pescaggio massimo <V>{boat.draftCm ? `${boat.draftCm} cm` : null}</V>, motorizzazione <V>{engine}</V>
-          {aux ? <>, motorizzazione ausiliaria {aux}</> : null}, assicurata per la responsabilità civile verso terzi con la Compagnia{" "}
-          <V>{boat.insuranceCompany}</V>, polizza n. <V>{boat.insurancePolicy}</V>
-          {boat.insuranceExpiry ? <>, con scadenza il {formatDate(boat.insuranceExpiry)}</> : null}.
-        </p>
-
-        <section className="mt-3">
-          <p>
-            <strong>1)</strong> <Part texts={texts} part="art1" />
-          </p>
-          <ul className="mt-1 list-none space-y-0.5 pl-3">
-            <li>
-              – la porzione di banchina e specchio acqueo antistante individuata al numero <V>{berth?.code}</V>
-              {c.type === "annuale" && <> e uno spazio all&apos;aperto nelle aree portuali per la sosta a secco della propria unità da diporto</>}, con inizio
-              il <strong>{formatDate(c.startDate)}</strong> e termine il <strong>{formatDate(c.endDate)}</strong>;
-            </li>
-            {spaces.map((it) => (
-              <li key={it.id}>
-                – {SPACE_PHRASE[it.kind](it.reference)}, {it.annual ? "per l'anno solare, " : ""}con inizio il{" "}
-                <strong>{formatDate(it.startDate)}</strong> e termine il <strong>{formatDate(it.endDate)}</strong>;
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="mt-1.5">
-          <p>
-            <strong>2)</strong>{" "}
-            <Part
-              texts={texts}
-              part="art2"
-              values={{
-                pagamento: schedule.length > 1 ? "alle scadenze di seguito indicate" : "e contestualmente alla stipula del presente contratto",
-                iva: String(c.vatRate),
-              }}
-            />
-          </p>
-          <table className="mt-1 ml-3 w-[calc(100%-0.75rem)]">
-            <tbody>
-              <tr>
-                <td className="py-0.5 pr-3">
-                  locazione del tratto di banchina e specchio acqueo antistante{c.type === "annuale" ? " e dello spazio per la sosta a secco" : ""}
-                  {berth ? ` (posto ${berth.code})` : ""}
-                </td>
-                <td className="py-0.5 text-right whitespace-nowrap tabular-nums">{formatMoney(c.amountCents)}</td>
-              </tr>
-              {spaces.map((it) => (
-                <tr key={it.id}>
-                  <td className="py-0.5 pr-3">
-                    locazione {it.annual ? "annuale " : ""}
-                    {it.kind === "auto_coperto" || it.kind === "auto_scoperto" ? "del" : "dello"} {CONTRACT_ITEM_LABEL[it.kind].toLowerCase()}
-                    {it.reference ? ` n. ${it.reference}` : ""}
-                  </td>
-                  <td className="py-0.5 text-right whitespace-nowrap tabular-nums">{formatMoney(it.amountCents)}</td>
-                </tr>
-              ))}
-              {spaces.length > 0 && (
-                <tr className="border-t border-line">
-                  <td className="py-0.5 pr-3 font-semibold">totale canone di locazione</td>
-                  <td className="py-0.5 text-right font-semibold whitespace-nowrap tabular-nums">{formatMoney(rentCents)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          {schedule.length > 1 && (
-            <p className="mt-1 ml-3">
-              Scadenze di pagamento (canone e spese):{" "}
-              {schedule.map(([date, cents], i) => (
-                <span key={date} className="whitespace-nowrap tabular-nums">
-                  {i > 0 && "; "}
-                  {formatDate(date)} {formatMoney(cents)}
-                </span>
-              ))}
-              .
-            </p>
-          )}
-        </section>
-
-        <section className="mt-1.5">
-          <p>
-            <strong>3)</strong>{" "}
-            {gestione || rifiuti ? (
-              <>
-                Il conduttore, contestualmente alla stipula del presente contratto, unitamente al pagamento del canone di locazione, si impegna altresì
-                {gestione && (
-                  <>
-                    {" "}
-                    al pagamento delle spese di gestione comuni relative al periodo di locazione pari a <strong>{formatMoney(gestione.amountCents)}</strong>
-                  </>
-                )}
-                {gestione && rifiuti && " e"}
-                {rifiuti && (
-                  <>
-                    {" "}
-                    al rimborso della quota rifiuti pari a <strong>{formatMoney(rifiuti.amountCents)}</strong>
-                  </>
-                )}
-                .{" "}
-              </>
-            ) : (
-              <>Per il periodo di locazione non sono previste spese di gestione comuni né quota rifiuti. </>
-            )}
-            {services.length > 0 && (
-              <>
-                Sono inoltre dovuti i seguenti importi:{" "}
-                {services.map((it, i) => (
-                  <Fragment key={it.id}>
-                    {i > 0 && (i === services.length - 1 ? " e " : "; ")}
-                    {itemTitle(it)} <strong>{formatMoney(it.amountCents)}</strong>
-                    {it.vatRate === 0 ? " (senza IVA)" : ""}
-                  </Fragment>
-                ))}
-                .{" "}
-              </>
-            )}
-            <Part texts={texts} part="art3" />
-          </p>
-        </section>
-
-        {marina.contractTerms && (
-          <section>
-            <Terms text={marina.contractTerms} />
-          </section>
-        )}
-
-        <section className="mt-6 break-inside-avoid">
-          <p>
-            {place}, lì {c.signedOn ? formatDate(c.signedOn) : "____/____/________"}
-          </p>
-          <Signatures {...sign} />
-        </section>
-
-        {marina.contractApprovalText && (
-          <section className="mt-6 break-inside-avoid">
-            <p>{marina.contractApprovalText}</p>
-            <Signatures {...sign} />
-          </section>
-        )}
+        {body}
       </article>
     </>
   );

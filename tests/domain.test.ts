@@ -17,6 +17,7 @@ import {
   recordMovement,
   removeContractItem,
   revertToDraft,
+  updateActiveContract,
   updateDraftContract,
   type ContractInput,
 } from "@/server/contracts";
@@ -551,6 +552,39 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     // (arrivo simulato: la data di inizio è nel futuro e la banchina non lo registrerebbe)
     await db.update(contracts).set({ presence: "in_porto", checkedInAt: new Date() }).where(eq(contracts.id, draft.id));
     await expect(db.transaction((tx) => revertToDraft(tx, actor(a), draft.id))).rejects.toThrow(/già arrivata/);
+  });
+
+  it("un contratto attivo modificato prende un numero nuovo, il vecchio resta occupato e le rate aperte si adeguano", async () => {
+    const plan = { count: 2, firstDueDate: "2041-01-01", everyMonths: 3 };
+    const c1 = await create(a, { startDate: "2041-01-01", endDate: "2041-01-10", amountCents: 40000, instalments: plan });
+    const c2 = await create(a, { startDate: "2041-02-01", endDate: "2041-02-10", amountCents: 10000, instalments: { ...plan, count: 1, firstDueDate: "2041-02-01" } });
+    expect([c1.number, c2.number]).toEqual(["2041/0001", "2041/0002"]);
+    // La prima rata di c1 è incassata.
+    const rates = await db.select().from(charges).where(eq(charges.contractId, c1.id)).orderBy(charges.dueDate);
+    await db.transaction((tx) => registerPayment(tx, actor(a), { chargeId: rates[0].id, paidOn: today, amountCents: rates[0].grossCents, method: "contanti", reference: null }));
+
+    const [before] = await db.select().from(contracts).where(eq(contracts.id, c1.id));
+    const edit = { ...before, berthId: before.berthId, startDate: "2041-01-01", endDate: "2041-01-12", amountCents: 50000 };
+    const result = await db.transaction((tx) => updateActiveContract(tx, actor(a), c1.id, edit));
+    expect(result).toEqual({ number: "2041/0003", oldNumber: "2041/0001", refundCents: 0, extraCents: 0 });
+    const [after] = await db.select().from(contracts).where(eq(contracts.id, c1.id));
+    expect(after).toMatchObject({ status: "attivo", number: "2041/0003", endDate: "2041-01-12", amountCents: 50000 });
+    // Il numero sostituito non è un buco e non si riprende.
+    expect((await contractNumberGaps(a.marinaId)).filter((n) => n.startsWith("2041/"))).toEqual([]);
+    const next = await create(a, { startDate: "2041-03-01", endDate: "2041-03-02", instalments: { ...plan, count: 1, firstDueDate: "2041-03-01" } });
+    expect(next.number).toBe("2041/0004");
+    // Rata incassata invariata, la seconda prende il resto con il numero nuovo.
+    const now = await db.select().from(charges).where(eq(charges.contractId, c1.id)).orderBy(charges.dueDate);
+    expect(now.map((r) => r.grossCents)).toEqual([20000, 30000]);
+    expect(now[1].description).toContain("2041/0003");
+
+    // Sotto il già incassato: rata aperta annullata e rimborso.
+    const lower = await db.transaction((tx) => updateActiveContract(tx, actor(a), c1.id, { ...edit, amountCents: 15000 }));
+    expect(lower).toMatchObject({ number: "2041/0005", refundCents: 5000 });
+    // Un altro porto non può toccarlo, una bozza non passa di qui.
+    await expect(db.transaction((tx) => updateActiveContract(tx, actor(b), c2.id, { ...edit, amountCents: 1 }))).rejects.toThrow(/non trovato/);
+    const draft = await create(a, { startDate: "2041-04-01", endDate: "2041-04-02", status: "bozza" });
+    await expect(db.transaction((tx) => updateActiveContract(tx, actor(a), draft.id, { ...edit, amountCents: 1 }))).rejects.toThrow(/solo i contratti attivi/);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {

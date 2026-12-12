@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BERTH_MIN_SHARE, alignRows, stretchRows, type AlignBerth } from "@/lib/plan-align";
+import { BERTH_MIN_SHARE, alignBerthEnds, alignRows, stretchRows, type AlignBerth } from "@/lib/plan-align";
 
 // 10 px per metro; posti da 10 × 4 m (100 × 40 px), pontile orizzontale (posti a 0°).
 const b = (code: string, x: number, y: number, angle = 0): AlignBerth => ({ id: code, code, x, y, angle, lengthCm: 1000, beamCm: 400 });
@@ -31,33 +31,35 @@ describe("allinea in fila", () => {
     expect(at.S1.x).toBeCloseTo(at.D1.x, 0);
   });
 
-  it("posti di misure diverse: allineati sulla prua, sul lato del pontile o al centro", () => {
-    // Pontile sopra la fila (y = -80): un posto da 14 m (140 px) tra due da 10 m, tutti col centro a y = 0.
-    const long = { ...b("P2", 50, 0), lengthCm: 1400 };
-    const row = [b("P1", 0, 0), long, b("P3", 100, 0)];
-    const line = { a: { x: -50, y: -80 }, b: { x: 200, y: -80 } };
-    const end = (out: { id: string; y: number }[], id: string, sign: number) => {
-      const p = out.find((o) => o.id === id)!;
-      return p.y + sign * (id === "P2" ? 70 : 50);
-    };
-    // Sulla prua: le estremità lontane dal pontile (in basso) in linea.
-    const prua = alignRows(row, 10, "prua", line);
-    expect(end(prua, "P2", 1)).toBeCloseTo(end(prua, "P1", 1), 0);
-    expect(end(prua, "P3", 1)).toBeCloseTo(end(prua, "P1", 1), 0);
-    // Sul lato del pontile: le estremità verso il pontile (in alto) in linea.
-    const pier = alignRows(row, 10, "pontile", line);
-    expect(end(pier, "P2", -1)).toBeCloseTo(end(pier, "P1", -1), 0);
-    // Al centro: centri in linea.
-    const mid = alignRows(row, 10, "centro", line);
-    expect(mid.find((o) => o.id === "P2")!.y).toBeCloseTo(mid.find((o) => o.id === "P1")!.y, 0);
+  it("un posto lungo resta nella fila e le estremità restano allineate come sono; rifarlo non sposta niente", () => {
+    // Banchina sopra (y < 0), prue verso il basso (bow +1 a 0°): poppe a y = -50, un posto da 25 m tra posti da 10 m.
+    const row = [1, 2, 3, 4, 5, 6].map((i) => {
+      const lengthCm = i === 5 ? 2500 : 1000;
+      return { ...b(`T${i}`, (i - 1) * 40, lengthCm / 20 - 50), lengthCm, bow: 1 as const };
+    });
+    const once = alignRows(row, 10);
+    const again = alignRows(
+      row.map((r) => ({ ...r, ...once.find((p) => p.id === r.id)! })),
+      10,
+    );
+    expect(again).toEqual(once);
+    // Poppe ancora in linea (y = -50), il posto lungo sporge solo dalla parte della prua.
+    for (const p of once) expect(p.y - (p.id === "T5" ? 125 : 50)).toBeCloseTo(-50, 0);
   });
 
-  it("due file senza linea: il pontile sta tra le due file", () => {
-    const row = [b("S1", 0, 0), { ...b("S2", 50, 0), lengthCm: 1400 }, b("D1", 0, 160), { ...b("D2", 50, 160), lengthCm: 1400 }];
-    const out = Object.fromEntries(alignRows(row, 10, "prua").map((p) => [p.id, p]));
-    // Fila in alto: prua verso l'alto (lontano dall'altra fila); fila in basso: verso il basso.
-    expect(out.S2.y - 70).toBeCloseTo(out.S1.y - 50, 0);
-    expect(out.D2.y + 70).toBeCloseTo(out.D1.y + 50, 0);
+  it("i due lati di un pontile (frecce opposte) restano due file, anche con posti lunghi", () => {
+    const row = [
+      { ...b("S1", 0, -60), bow: -1 as const },
+      { ...b("S2", 40, -110), lengthCm: 2000, bow: -1 as const },
+      { ...b("D1", 0, 60), bow: 1 as const },
+      { ...b("D2", 40, 60), bow: 1 as const },
+    ];
+    const out = Object.fromEntries(alignRows(row, 10).map((p) => [p.id, p]));
+    // Lato in alto: poppe (verso il pontile, y = -10) in linea; lato in basso: tutti a y = 60.
+    expect(out.S1.y + 50).toBeCloseTo(-10, 0);
+    expect(out.S2.y + 100).toBeCloseTo(-10, 0);
+    expect(out.D1.y).toBeCloseTo(60, 0);
+    expect(out.D2.y).toBeCloseTo(60, 0);
   });
 
   it("posti distanziati si avvicinano fino a toccarsi, ognuno largo quanto è", () => {
@@ -108,5 +110,53 @@ describe("allunga o accorcia la fila", () => {
     const out = stretchRows(two, 10, 5)!;
     const ys = [...new Set(out.placements.map((p) => Math.round(p.y / 10)))];
     expect(ys.length).toBe(2);
+  });
+});
+
+describe("allinea prua, centro o poppa", () => {
+  // Fila storta di prua (frecce verso il basso), un posto da 25 m tra posti da 10 m.
+  const row = [
+    { ...b("T1", 0, 10), bow: 1 as const },
+    { ...b("T2", 40, -5), bow: 1 as const },
+    { ...b("T3", 80, 120), lengthCm: 2500, bow: 1 as const },
+    { ...b("T4", 120, 0), bow: 1 as const },
+  ];
+  const ends = (out: { id: string; y: number }[], k: number) => out.map((p) => p.y + (k * (p.id === "T3" ? 2500 : 1000)) / 20);
+
+  it("sulla prua, sulla poppa o al centro: le estremità in linea, posizione lungo la fila e angolo invariati", () => {
+    for (const [mode, k] of [
+      ["prua", 1],
+      ["poppa", -1],
+      ["centro", 0],
+    ] as const) {
+      const out = alignBerthEnds(row, 10, mode);
+      const e = ends(out, k);
+      for (const v of e) expect(v).toBeCloseTo(e[0], 5);
+      for (const p of out) {
+        const before = row.find((r) => r.id === p.id)!;
+        expect(p.x).toBeCloseTo(before.x, 5);
+        expect(p.angle).toBe(before.angle);
+      }
+    }
+  });
+
+  it("la linea è dove sta la maggior parte delle estremità, e rifarlo non sposta niente", () => {
+    const out = alignBerthEnds(row, 10, "poppa");
+    // Poppe a -40, -55, -5 e -50: la mediana è -45 (il posto lungo, fuori linea, si sposta; gli altri quasi niente).
+    expect(ends(out, -1)[0]).toBeCloseTo(-45, 5);
+    const again = alignBerthEnds(
+      row.map((r) => ({ ...r, ...out.find((p) => p.id === r.id)! })),
+      10,
+      "poppa",
+    );
+    expect(again).toEqual(out);
+  });
+
+  it("i posti con la freccia opposta si allineano per conto loro", () => {
+    const two = [...row, { ...b("D1", 0, 200), bow: -1 as const }, { ...b("D2", 40, 230), bow: -1 as const }];
+    const out = Object.fromEntries(alignBerthEnds(two, 10, "poppa").map((p) => [p.id, p]));
+    // Lato opposto: poppe verso il basso (y + 50) in linea tra loro, a metà tra 250 e 280.
+    expect(out.D1.y + 50).toBeCloseTo(265, 5);
+    expect(out.D2.y + 50).toBeCloseTo(265, 5);
   });
 });

@@ -43,6 +43,7 @@ export function ContractForm({
   fees,
   initial,
   draft,
+  cancelHref = "/contratti",
   map,
   priceLists = [],
 }: {
@@ -60,7 +61,9 @@ export function ContractForm({
   initial: { ownerId: string; boatId: string; berthId: string; berthLabel?: string; startDate: string; type: ContractType };
   // Modifica di una bozza: valori salvati. Rate, scadenze e voci aggiuntive restano fuori (si decidono all'attivazione
   // e dalla scheda del contratto).
-  draft?: { contractId: string; endDate: string; amountCents: number; vatRate: number; signedOn: string | null; notes: string | null };
+  draft?: { contractId: string; endDate: string; amountCents: number; vatRate: number; signedOn: string | null; notes: string | null; active?: boolean };
+  /** Dove porta «Annulla» nel nuovo contratto: da dove si è partiti. */
+  cancelHref?: string;
 }) {
   const [ownerId, setOwnerId] = useState(initial.ownerId);
   const [boatId, setBoatId] = useState(initial.boatId);
@@ -92,8 +95,8 @@ export function ContractForm({
 
   // Posti liberi e preventivo si ricalcolano quando cambiano barca, tipo, date o posto.
   const request = useMemo(
-    () => (boatId && datesValid ? { boatId, type, startDate, endDate, berthId: berthId || null } : null),
-    [boatId, type, startDate, endDate, berthId, datesValid],
+    () => (boatId && datesValid ? { boatId, type, startDate, endDate, berthId: berthId || null, contractId: draft?.contractId ?? null } : null),
+    [boatId, type, startDate, endDate, berthId, datesValid, draft?.contractId],
   );
   const options = request ? (result?.options ?? null) : null;
   const loading = request !== null && result?.request !== request;
@@ -329,7 +332,13 @@ export function ContractForm({
               defaultValue={String(draft?.vatRate ?? defaultVatRate)}
               options={[22, 10, 5, 4, 0].map((r) => ({ value: String(r), label: `${r}%` }))}
             />
-            <Field name="signedOn" label="Firmato il" type="date" defaultValue={draft?.signedOn ?? ""} hint="Lascia vuoto se non ancora firmato." />
+            <Field
+              name="signedOn"
+              label="Firmato il"
+              type="date"
+              defaultValue={draft?.signedOn ?? ""}
+              hint={draft?.active ? "Il contratto con il numero nuovo va firmato di nuovo: indica la data quando è firmato." : "Lascia vuoto se non ancora firmato."}
+            />
             {!draft && (
               <>
                 <SelectField
@@ -423,7 +432,7 @@ export function ContractForm({
         <div className="flex flex-wrap gap-2">
           {draft ? (
             <>
-              <Submit>Salva modifiche</Submit>
+              <Submit>{draft.active ? "Salva con il numero nuovo" : "Salva modifiche"}</Submit>
               <Link href={`/contratti/${draft.contractId}`} className="btn btn-ghost">
                 Annulla
               </Link>
@@ -436,7 +445,7 @@ export function ContractForm({
               <Submit name="intent" value="bozza" variant="secondary">
                 Salva come bozza
               </Submit>
-              <Link href="/contratti" className="btn btn-ghost">
+              <Link href={cancelHref} className="btn btn-ghost">
                 Annulla
               </Link>
             </>

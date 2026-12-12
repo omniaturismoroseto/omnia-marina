@@ -90,6 +90,9 @@ export const marinas = pgTable("marinas", {
   contractTexts: jsonb("contract_texts").$type<Record<string, string>>().notNull().default({}),
   // Riquadro «In sintesi» in testa al contratto stampato.
   contractSummary: boolean("contract_summary").notNull().default(true),
+  // Contratto su misura (Impostazioni → Contratto): tutto il testo stampato, con i campi tra graffe di src/lib/contract-template.ts.
+  // Vuoto = il modello ricavato dalle parti qui sopra (defaultContractTemplate).
+  contractTemplate: text("contract_template"),
   // Spese di gestione comuni e quota rifiuti proposte nei nuovi contratti annuali.
   serviceFeeCents: integer("service_fee_cents"),
   wasteFeeCents: integer("waste_fee_cents"),
@@ -784,6 +787,26 @@ export const contracts = pgTable(
     index("contracts_owner_idx").on(t.ownerId),
     index("contracts_boat_idx").on(t.boatId),
   ],
+);
+
+// Numeri lasciati da un contratto attivo modificato: il contratto prende un numero nuovo, il vecchio resta occupato (non si
+// riprende e non è un buco) e la stampa dice «sostituisce il n. …».
+export const contractReplacedNumbers = pgTable(
+  "contract_replaced_numbers",
+  {
+    id: id(),
+    marinaId: uuid("marina_id")
+      .notNull()
+      .references(() => marinas.id, { onDelete: "cascade" }),
+    contractId: uuid("contract_id")
+      .notNull()
+      .references(() => contracts.id, { onDelete: "cascade" }),
+    year: integer("year").notNull(),
+    seq: integer("seq").notNull(),
+    number: text("number").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("contract_replaced_numbers_uq").on(t.marinaId, t.year, t.seq), index("contract_replaced_numbers_contract_idx").on(t.contractId)],
 );
 
 // Voci aggiuntive del contratto. Ognuna ha il suo addebito, creato quando il contratto è attivo.

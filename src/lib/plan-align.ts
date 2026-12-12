@@ -1,4 +1,4 @@
-// «Allinea in fila» nell'editor della Mappa del porto: rimette dritti i posti scelti, dove sono.
+// «Allinea in fila» e «Allinea prua / centro / poppa» nell'editor della Mappa del porto: rimettono in ordine i posti scelti, dove sono.
 import { compareCodes } from "./berth-codes";
 import { normalizeAngle, rowAxis, type Placement, type Point } from "./plan";
 
@@ -11,6 +11,8 @@ export interface AlignBerth {
   angle: number;
   lengthCm: number;
   beamCm: number;
+  /** Verso della prua (la freccia bianca dell'editor): +1 = y positiva del posto. Serve a «Allinea in fila» per le file e le estremità. */
+  bow?: 1 | -1;
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -20,25 +22,25 @@ const median = (values: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-/**
- * Estremità dei posti di misure diverse: «prua» = allineati sul lato verso l'acqua (lontano dal pontile), «pontile» = sul lato del
- * pontile, «centro» = centri in linea (le estremità sporgono da tutte e due le parti).
- */
-export type AlignEnds = "prua" | "pontile" | "centro";
+/** Estremità dei posti da mettere in linea con «Allinea prua / centro / poppa»: prua = dove punta la freccia del posto. */
+export type AlignEnds = "prua" | "centro" | "poppa";
+
+/** Direzione della prua di un posto sulla pianta: il suo asse lungo, verso la freccia (`bow` +1 = y positiva del posto). */
+export function bowVector(angle: number, bow: 1 | -1): Point {
+  const r = (angle * Math.PI) / 180;
+  return { x: -bow * Math.sin(r), y: bow * Math.cos(r) };
+}
 
 /**
  * Posti scelti rimessi in fila: direzione dall'orientamento medio dei posti (all'inglese, se stanno uno dietro l'altro, lungo il
- * loro lato lungo), verso dal primo all'ultimo codice; le file (una, o
- * due una di fronte all'altra) si riconoscono dalla distanza di traverso. Ogni fila diventa dritta, in ordine di codice, a passo
- * stretto (i posti si toccano, ognuno largo quanto è), tutte dalla stessa radice e con i posti allo stesso angolo.
+ * loro lato lungo), verso dal primo all'ultimo codice. Ogni fila diventa dritta, in ordine di codice, a passo stretto (i posti si
+ * toccano, ognuno largo quanto è), tutte dalla stessa radice e con i posti allo stesso angolo.
+ * Le file: con la freccia della prua (`bow`) i posti che guardano dalla stessa parte stanno nella stessa fila (i due lati di un
+ * pontile guardano da parti opposte) e si separano solo se le loro poppe sono lontane; senza freccia si guarda il centro.
+ * Le estremità non cambiano allineamento: ogni fila resta allineata su prua, centro o poppa, quello dei tre che è già più in linea
+ * (per cambiarlo c'è `alignBerthEnds`). Così rifare «Allinea in fila» non sposta più niente.
  */
-export function alignRows(
-  berths: AlignBerth[],
-  pxPerMeter: number,
-  ends: AlignEnds = "centro",
-  /** Linea del pontile (tracciata o ricavata dai posti): dice da che parte di ogni fila sta il pontile. */
-  pierLine: { a: Point; b: Point } | null = null,
-): Placement[] {
+export function alignRows(berths: AlignBerth[], pxPerMeter: number): Placement[] {
   if (berths.length < 2 || pxPerMeter <= 0) return [];
   const axis = rowAxis(berths, pxPerMeter);
   const alongside = axis.mooring === "inglese";
@@ -46,72 +48,98 @@ export function alignRows(
   const byCode = [...berths].sort((p, q) => compareCodes(p.code, q.code));
   const first = byCode[0];
   const last = byCode[byCode.length - 1];
-  if ((last.x - first.x) * d.x + (last.y - first.y) * d.y < 0)
-    d = { x: -d.x, y: -d.y };
+  if ((last.x - first.x) * d.x + (last.y - first.y) * d.y < 0) d = { x: -d.x, y: -d.y };
   const left = { x: d.y, y: -d.x };
   const origin = { x: first.x, y: first.y };
-  const along = (b: AlignBerth) =>
-    (b.x - origin.x) * d.x + (b.y - origin.y) * d.y;
-  const across = (b: AlignBerth) =>
-    (b.x - origin.x) * left.x + (b.y - origin.y) * left.y;
+  const along = (b: AlignBerth) => (b.x - origin.x) * d.x + (b.y - origin.y) * d.y;
+  const across = (b: AlignBerth) => (b.x - origin.x) * left.x + (b.y - origin.y) * left.y;
+  // Metà ingombro di traverso di un posto (di prua metà lunghezza, all'inglese metà larghezza).
+  const half = (b: AlignBerth) => ((alongside ? b.beamCm : b.lengthCm) / 200) * pxPerMeter;
+  // Da che parte, di traverso, guarda la prua (+1 verso «left», -1 al contrario, 0 = non si sa o all'inglese).
+  const facing = (b: AlignBerth): number => {
+    if (alongside || !b.bow) return 0;
+    const v = bowVector(b.angle, b.bow);
+    const c = v.x * left.x + v.y * left.y;
+    return Math.abs(c) < 0.5 ? 0 : Math.sign(c);
+  };
+  // Dove sta la poppa (o, senza freccia, il centro) di traverso: le file si riconoscono da lì.
+  const anchor = (b: AlignBerth) => across(b) - facing(b) * half(b);
 
-  // File: si separano dove, di traverso, c'è uno stacco di più di mezzo posto (all'inglese, di mezza larghezza).
-  const lengthPx =
-    (median(berths.map((b) => (alongside ? b.beamCm : b.lengthCm))) / 100) *
-    pxPerMeter;
-  const sorted = [...berths].sort((p, q) => across(p) - across(q));
-  const rows: AlignBerth[][] = [[sorted[0]]];
-  for (let i = 1; i < sorted.length; i++) {
-    if (across(sorted[i]) - across(sorted[i - 1]) > 0.5 * lengthPx)
-      rows.push([]);
-    rows[rows.length - 1].push(sorted[i]);
+  // File: prima per verso della prua, poi dove, di traverso, c'è uno stacco di più di mezzo posto.
+  const lengthPx = (median(berths.map((b) => (alongside ? b.beamCm : b.lengthCm))) / 100) * pxPerMeter;
+  const rows: AlignBerth[][] = [];
+  for (const side of [-1, 0, 1]) {
+    const group = berths.filter((b) => facing(b) === side).sort((p, q) => anchor(p) - anchor(q));
+    if (group.length === 0) continue;
+    rows.push([group[0]]);
+    for (let i = 1; i < group.length; i++) {
+      if (anchor(group[i]) - anchor(group[i - 1]) > 0.5 * lengthPx) rows.push([]);
+      rows[rows.length - 1].push(group[i]);
+    }
   }
 
   // Lungo la fila i posti si toccano: ognuno occupa la sua larghezza (all'inglese la sua lunghezza), senza spazi in mezzo.
-  const widthPx = (b: AlignBerth) =>
-    ((alongside ? b.lengthCm : b.beamCm) / 100) * pxPerMeter;
+  const widthPx = (b: AlignBerth) => ((alongside ? b.lengthCm : b.beamCm) / 100) * pxPerMeter;
   const start = Math.min(...berths.map(along));
   const lineAngle = (Math.atan2(d.y, d.x) * 180) / Math.PI;
   const angle = normalizeAngle(alongside ? lineAngle + 90 : lineAngle);
+  const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
 
-  // Metà ingombro di traverso di un posto (di prua metà lunghezza, all'inglese metà larghezza).
-  const half = (b: AlignBerth) =>
-    ((alongside ? b.beamCm : b.lengthCm) / 200) * pxPerMeter;
-  const offsets = rows.map((row) => median(row.map(across)));
-  const lineAcross = pierLine
-    ? ((pierLine.a.x - origin.x) * left.x +
-        (pierLine.a.y - origin.y) * left.y +
-        ((pierLine.b.x - origin.x) * left.x +
-          (pierLine.b.y - origin.y) * left.y)) /
-      2
-    : null;
-  // Da che parte (+1 = verso «left», -1 = al contrario) sta il pontile per ogni fila: la linea del pontile o, senza, l'altra fila.
-  const pierSide = (i: number): number => {
-    if (lineAcross !== null && Math.abs(lineAcross - offsets[i]) > 1e-6)
-      return Math.sign(lineAcross - offsets[i]);
-    const others = offsets.filter((_, j) => j !== i);
-    if (others.length === 0) return 0;
-    return Math.sign(
-      others.reduce((sum, o) => sum + o, 0) / others.length - offsets[i],
-    );
-  };
-
-  return rows.flatMap((row, i) => {
-    const s =
-      ends === "centro" ? 0 : pierSide(i) * (ends === "pontile" ? 1 : -1);
-    // Lato da allineare: dove le estremità stanno ora in mediana; ogni posto vi appoggia la sua estremità.
-    const edge = median(row.map((b) => across(b) + s * half(b)));
+  return rows.flatMap((row) => {
+    // Estremità già più in linea: poppa (-1), centro (0) o prua (+1), a parità la poppa.
+    const sgn = facing(row[0]);
+    const ref =
+      sgn === 0
+        ? 0
+        : ([-1, 0, 1] as const)
+            .map((k) => ({ k, spread: spread(row.map((b) => across(b) + k * sgn * half(b))) }))
+            .reduce((best, c) => (c.spread < best.spread - 1e-6 ? c : best)).k;
+    const edge = median(row.map((b) => across(b) + ref * sgn * half(b)));
     const ordered = [...row].sort((p, q) => compareCodes(p.code, q.code));
     let t = start;
     return ordered.map((b, k) => {
       if (k > 0) t += (widthPx(ordered[k - 1]) + widthPx(b)) / 2;
-      const offset = s === 0 ? offsets[i] : edge - s * half(b);
+      const offset = edge - ref * sgn * half(b);
       return {
         id: b.id,
         x: round1(origin.x + d.x * t + left.x * offset),
         y: round1(origin.y + d.y * t + left.y * offset),
         angle,
       };
+    });
+  });
+}
+
+/**
+ * «Allinea prua / centro / poppa»: ogni posto scivola solo avanti o indietro lungo la sua freccia, finché la prua (o il centro, o
+ * la poppa) sta sulla stessa linea degli altri; angolo e posizione lungo la fila non cambiano. I posti che guardano dalla stessa
+ * parte si allineano tra loro (i due lati di un pontile ognuno per sé). La linea è dove sta già la maggior parte delle estremità
+ * (mediana), così i posti già in linea restano fermi. Rifarlo non sposta più niente.
+ */
+export function alignBerthEnds(berths: (AlignBerth & { bow: 1 | -1 })[], pxPerMeter: number, ends: AlignEnds): Placement[] {
+  if (berths.length < 2 || pxPerMeter <= 0) return [];
+  const k = ends === "prua" ? 1 : ends === "poppa" ? -1 : 0;
+  const items = berths.map((b) => ({ b, v: bowVector(b.angle, b.bow), half: (b.lengthCm / 200) * pxPerMeter }));
+  // Gruppi di posti che guardano dalla stessa parte (frecce entro 60° l'una dall'altra).
+  const groups: (typeof items)[] = [];
+  for (const it of items) {
+    const g = groups.find((list) => list[0].v.x * it.v.x + list[0].v.y * it.v.y > 0.5);
+    if (g) g.push(it);
+    else groups.push([it]);
+  }
+  return groups.flatMap((group) => {
+    // Direzione media della prua del gruppo: la linea comune è perpendicolare a questa.
+    const sx = group.reduce((s, it) => s + it.v.x, 0);
+    const sy = group.reduce((s, it) => s + it.v.y, 0);
+    const n = Math.hypot(sx, sy) || 1;
+    const u = { x: sx / n, y: sy / n };
+    const end = (it: (typeof items)[number]) => ({ x: it.b.x + k * it.half * it.v.x, y: it.b.y + k * it.half * it.v.y });
+    const proj = (p: Point) => p.x * u.x + p.y * u.y;
+    const target = median(group.map((it) => proj(end(it))));
+    return group.map((it) => {
+      const along = it.v.x * u.x + it.v.y * u.y || 1;
+      const shift = (target - proj(end(it))) / along;
+      return { id: it.b.id, x: round1(it.b.x + shift * it.v.x), y: round1(it.b.y + shift * it.v.y), angle: it.b.angle };
     });
   });
 }

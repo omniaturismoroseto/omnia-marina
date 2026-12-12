@@ -13,7 +13,7 @@ import { requireMarina, requireUser } from "@/lib/context";
 import { f, fail, formId, parseForm, type FormState } from "@/lib/forms";
 import { ROLE_LABEL } from "@/lib/labels";
 import { renameCodes } from "@/lib/berth-codes";
-import { CONTRACT_PARTS, customContractTexts } from "@/lib/contract-texts";
+import { customContractTexts } from "@/lib/contract-texts";
 import { movedOrder, parseIdList } from "@/lib/pier-merge";
 import { berthSlots } from "@/lib/plan";
 import { placeNewBerths, targetSection } from "@/lib/plan-extend";
@@ -107,49 +107,60 @@ export async function saveBoaterSettings(_prev: FormState, formData: FormData): 
   return { ok: true, message: "Impostazioni salvate." };
 }
 
-const textsSchema = z.object({
-  privacyPolicyVersion: f.text("Indica la versione"),
-  privacyPolicyText: f.optText(),
-  contractTerms: f.optText(),
-  contractApprovalText: f.optText(),
-});
+const textsSchema = z.object({ privacyPolicyText: f.optText() });
 
-// Testo del contratto stampato (titolo, apertura, articoli 1-3, firme) e riquadro «In sintesi»: si salvano solo i testi cambiati.
-export async function saveContractTexts(_prev: FormState, formData: FormData): Promise<FormState> {
-  const ctx = await requireMarina(ADMIN);
-  const input: Record<string, string> = {};
-  for (const part of CONTRACT_PARTS) {
-    const value = formData.get(part.key);
-    if (typeof value === "string") {
-      if (value.length > 5000) return fail("Controlla i campi evidenziati.", { [part.key]: "Testo troppo lungo" });
-      input[part.key] = value;
-    }
-  }
-  const contractTexts = customContractTexts(input);
-  const contractSummary = formData.get("contractSummary") === "on";
-  const changed = Object.keys(contractTexts).length;
-  await db.transaction((tx) =>
-    withMarinaHistory(tx, who(ctx), "Testo del contratto", ["contractTexts", "contractSummary"], async () => {
-      await tx.update(marinas).set({ contractTexts, contractSummary }).where(eq(marinas.id, ctx.marinaId));
-      await audit(ctx, "modifica", "porto", ctx.marinaId, `Testo del contratto (${changed ? `${changed} parti personalizzate` : "testi predefiniti"})`, tx);
-    }),
-  );
-  revalidatePath("/", "layout");
-  return { ok: true, message: "Testo del contratto salvato: vale per tutti i contratti, anche già stampati, alla prossima stampa." };
+/** Versione dell'informativa dopo un cambio di testo: il numero successivo («1.0» → «2»). Serve solo a richiedere la presa visione. */
+function nextPrivacyVersion(current: string): string {
+  const n = Number.parseInt(current, 10);
+  return String(Number.isFinite(n) ? n + 1 : 2);
 }
 
+// Informativa privacy. La versione non si scrive più a mano: cambia da sola quando cambia il testo, così i diportisti la rivedono.
 export async function saveLegalTexts(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireMarina(ADMIN);
   const parsed = parseForm(textsSchema, formData);
   if (!parsed.ok) return parsed.state;
-  await db.transaction((tx) =>
-    withMarinaHistory(tx, who(ctx), "Informativa e condizioni", Object.keys(textsSchema.shape), async () => {
-      await tx.update(marinas).set(parsed.data).where(eq(marinas.id, ctx.marinaId));
-      await audit(ctx, "modifica", "porto", ctx.marinaId, `Testi di privacy e contratto (informativa v. ${parsed.data.privacyPolicyVersion})`, tx);
-    }),
-  );
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ text: marinas.privacyPolicyText, version: marinas.privacyPolicyVersion })
+      .from(marinas)
+      .where(eq(marinas.id, ctx.marinaId));
+    const changed = (current.text ?? "").trim() !== (parsed.data.privacyPolicyText ?? "").trim();
+    const privacyPolicyVersion = changed ? nextPrivacyVersion(current.version) : current.version;
+    await withMarinaHistory(tx, who(ctx), "Informativa privacy", ["privacyPolicyText", "privacyPolicyVersion"], async () => {
+      await tx.update(marinas).set({ privacyPolicyText: parsed.data.privacyPolicyText, privacyPolicyVersion }).where(eq(marinas.id, ctx.marinaId));
+      await audit(ctx, "modifica", "porto", ctx.marinaId, changed ? "Informativa privacy (testo cambiato)" : "Informativa privacy", tx);
+    });
+  });
   revalidatePath("/", "layout");
-  return { ok: true, message: "Testi salvati." };
+  return { ok: true, message: "Informativa salvata." };
+}
+
+// Contratto su misura (Impostazioni → Contratto): tutto il testo stampato e le scritte sotto le firme.
+const templateSchema = z.object({
+  contractTemplate: z.preprocess(
+    (v) => (typeof v === "string" ? v.replace(/\r\n/g, "\n").trim() : ""),
+    z.string().min(1, "Il contratto non può essere vuoto").max(100_000, "Testo troppo lungo"),
+  ),
+  signTenant: f.optText(),
+  signLessor: f.optText(),
+});
+
+export async function saveContractTemplate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina(ADMIN);
+  const parsed = parseForm(templateSchema, formData);
+  if (!parsed.ok) return parsed.state;
+  const { contractTemplate, signTenant, signLessor } = parsed.data;
+  await db.transaction(async (tx) => {
+    const [current] = await tx.select({ texts: marinas.contractTexts }).from(marinas).where(eq(marinas.id, ctx.marinaId));
+    const contractTexts = customContractTexts({ ...current.texts, signTenant: signTenant ?? "", signLessor: signLessor ?? "" });
+    await withMarinaHistory(tx, who(ctx), "Testo del contratto", ["contractTemplate", "contractTexts"], async () => {
+      await tx.update(marinas).set({ contractTemplate, contractTexts }).where(eq(marinas.id, ctx.marinaId));
+      await audit(ctx, "modifica", "porto", ctx.marinaId, "Testo del contratto", tx);
+    });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Contratto salvato: vale per tutti i contratti, anche già fatti, alla prossima stampa." };
 }
 
 // ───────────────────────── Indietro / Avanti ─────────────────────────
