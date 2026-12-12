@@ -95,6 +95,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   rimessa dritta e nello stesso ordine; i posti auto mai sovrapposti, i posti barca accorciano fino a `BERTH_MIN_SHARE` = 40% della larghezza
   per far coincidere la fila con la banchina vera, l'editor li disegna stretti con `fitBerths(..., {widthOnly})`); la linea
   salvata segue solo con «pontile o tratto» e si risalva con la pianta.
+  «Allinea in fila» (`alignRows`): file per verso della freccia (`bow` = `Drawing.stern`) e per poppa, non per centro (un posto lungo non
+  fa una fila a sé); le estremità restano allineate su quella tra prua, centro e poppa già più in linea (rifarlo non sposta niente).
+  «Allinea: Prua / Centro / Poppa» (`alignBerthEnds`): ogni posto scivola solo lungo la sua freccia fino alla mediana delle estremità
+  dei posti che guardano dalla stessa parte; angolo e posizione lungo la fila invariati. Nessuna stima del lato del pontile.
   Sotto i posti l'editor parte dalla base disegnata (senza base, dallo schema `buildDrawing` calcolato dal vivo coi posti dell'editor);
   «Foto dal vero» si sceglie. Ormeggio: «di prua» o «all'inglese» (`Mooring`, `layoutPier(..., mooring)` in `src/lib/plan.ts`), scelto
   in «Disponi un pontile», «Nuovo pontile» e «Ridisegna con una linea»; non si salva, si riconosce dai posti (`isAlongside` rispetto alla
