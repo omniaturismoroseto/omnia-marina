@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { berthCategories, berths, boats, contracts, piers, priceLists, rates, seasonPeriods, type ContractType } from "@/db/schema";
@@ -23,7 +23,7 @@ import {
   type ContractItemInput,
 } from "@/lib/contract-items";
 import { categoryForBoat, grossQuote, occupiedUntil, pierRate, quoteStay, ratePierId, type QuoteLine } from "@/lib/pricing";
-import { activateContract, addContractItem, cancelContract, createContract, removeContractItem, revertToDraft, updateDraftContract } from "./contracts";
+import { activateContract, addContractItem, cancelContract, createContract, removeContractItem, revertToDraft, updateActiveContract, updateDraftContract } from "./contracts";
 import { toFormState } from "./errors";
 import { extrasOfList, type ListExtra } from "./list-extras";
 import { byBerthCode } from "@/server/berth-order";
@@ -67,6 +67,8 @@ export async function loadContractOptions(input: {
   startDate: string;
   endDate: string;
   berthId: string | null;
+  /** Contratto attivo che si sta modificando: il suo posto non conta come occupato. */
+  contractId?: string | null;
 }): Promise<ContractOptions> {
   const ctx = await requireMarina(OFFICE);
   const empty: ContractOptions = { berths: [], quote: null, quoteNote: null, itemPrices: {}, listExtras: [] };
@@ -99,6 +101,7 @@ export async function loadContractOptions(input: {
           inArray(contracts.status, ["attivo", "concluso"]),
           lt(contracts.startDate, until),
           gt(contracts.occupiedUntil, input.startDate),
+          input.contractId && isUuid(input.contractId) ? ne(contracts.id, input.contractId) : undefined,
         ),
       ),
     db.select().from(berthCategories).where(eq(berthCategories.marinaId, ctx.marinaId)),
@@ -353,7 +356,7 @@ export async function revertToDraftAction(_prev: FormState, formData: FormData):
   redirect(`/contratti/${contractId}?riaperto=${encodeURIComponent(reverted.freedNumber)}${reverted.leavesGap ? "&buco=1" : ""}`);
 }
 
-// Modifica di una bozza (stessi campi del nuovo contratto, senza rate e voci aggiuntive).
+// Modifica di una bozza o di un contratto attivo (stessi campi del nuovo contratto, senza rate e voci aggiuntive).
 const draftSchema = z.object({
   contractId: f.id(),
   ownerId: f.id("Scegli il cliente"),
@@ -376,16 +379,33 @@ export async function saveDraftContract(_prev: FormState, formData: FormData): P
   // Gli annuali vanno per anno solare: finiscono sempre il 31 dicembre dell'anno di inizio.
   if (d.type === "annuale") d.endDate = annualEnd(d.startDate);
   if (d.endDate < d.startDate) return fail("Controlla i campi evidenziati.", { endDate: "La fine precede l'inizio." });
+  let target = `/contratti/${contractId}?modificato=1`;
   try {
     await db.transaction(async (tx) => {
-      await updateDraftContract(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, contractId, { ...d, amountCents: amount });
-      await audit(ctx, "modifica", "contratto", contractId, "Bozza modificata", tx);
+      const actor = { marinaId: ctx.marinaId, userId: ctx.user.id };
+      const [current] = await tx
+        .select({ status: contracts.status })
+        .from(contracts)
+        .where(and(eq(contracts.id, contractId), eq(contracts.marinaId, ctx.marinaId)))
+        .limit(1);
+      if (current?.status === "attivo") {
+        // Contratto attivo: numero nuovo che sostituisce il precedente, rate non incassate adeguate.
+        const result = await updateActiveContract(tx, actor, contractId, { ...d, amountCents: amount });
+        await audit(ctx, "modifica", "contratto", contractId, `Contratto modificato: il numero ${result.number} sostituisce il ${result.oldNumber}`, tx);
+        const q = new URLSearchParams({ sostituito: result.oldNumber });
+        if (result.refundCents > 0) q.set("rimborso", String(result.refundCents));
+        if (result.extraCents > 0) q.set("adeguamento", String(result.extraCents));
+        target = `/contratti/${contractId}?${q}`;
+      } else {
+        await updateDraftContract(tx, actor, contractId, { ...d, amountCents: amount });
+        await audit(ctx, "modifica", "contratto", contractId, "Bozza modificata", tx);
+      }
     });
   } catch (err) {
     return toFormState(err);
   }
   revalidatePath("/", "layout");
-  redirect(`/contratti/${contractId}?modificato=1`);
+  redirect(target);
 }
 
 export async function cancelContractAction(_prev: FormState, formData: FormData): Promise<FormState> {

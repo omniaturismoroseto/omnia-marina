@@ -147,7 +147,7 @@ function Upcoming({ rows, office }: { rows: Awaited<ReturnType<typeof upcomingOf
             <span className="min-w-0">
               {/* A chi è intestato il contratto, poi la barca; l'ufficio apre il contratto. */}
               {office ? (
-                <Link href={`/contratti/${u.id}`} className="link block truncate font-medium">
+                <Link href={`/contratti/${u.id}?da=mappa`} className="link block truncate font-medium">
                   {u.ownerName}
                 </Link>
               ) : (
@@ -260,7 +260,7 @@ function OfficePanel({ berth, pierName, date, today, closeHref, upcoming }: Pane
 
         <div className="space-y-2 border-t border-line-soft pt-4">
           <div className="flex items-baseline justify-between gap-2">
-            <Link href={`/contratti/${o.contractId}`} className="link font-medium">
+            <Link href={`/contratti/${o.contractId}?da=mappa`} className="link font-medium">
               Contratto {contractNumberLabel(o.number)}
             </Link>
             <span className="text-sm text-muted">{CONTRACT_TYPE_LABEL[o.type]}</span>

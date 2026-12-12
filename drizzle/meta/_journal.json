@@ -260,6 +260,13 @@
       "when": 1796884384835,
       "tag": "0036_prua_girata",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797086954515,
+      "tag": "0037_contratto_su_misura",
+      "breakpoints": true
     }
   ]
 }

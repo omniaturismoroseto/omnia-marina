@@ -32,7 +32,7 @@ export const GUIDE: GuideSection[] = [
       {
         title: "In quest'ordine",
         items: [
-          "«Impostazioni» → «Porto»: dati della società, aliquota IVA abituale, logo della società di gestione, testi del contratto e dell'informativa privacy.",
+          "«Impostazioni» → «Porto»: dati della società, aliquota IVA abituale, logo della società di gestione e informativa privacy; «Impostazioni» → «Contratto»: il testo del contratto.",
           "«Impostazioni» → «Categorie»: le classi dei posti per misura (es. fino a 8 m, fino a 10 m…). A ogni categoria corrisponde una riga di prezzi.",
           "«Impostazioni» → «Darsene e posti»: crea le darsene (gli specchi d'acqua del porto), dentro ognuna le sue banchine e i suoi pontili, poi «Aggiungi posti» in serie (es. da A1 ad A20: i numeri da 1 a 9 non hanno lo zero davanti) con categoria e misure. Se la banchina o il pontile è già disegnato sulla pianta, i posti aggiunti dopo ci si dispongono da soli in coda agli altri, sul loro lato.",
           "«Tariffe»: crea il listino dell'anno con i prezzi per categoria, le stagioni, i servizi e le cauzioni.",
@@ -162,7 +162,7 @@ export const GUIDE: GuideSection[] = [
           "Nasce un codice di 8 caratteri, valido 30 giorni e una volta sola. Consegnalo con il «Foglio di benvenuto» (da stampare, con il QR code), con «Copia messaggio» o con «WhatsApp».",
           "La persona apre il collegamento o inquadra il QR, scrive il codice fiscale dell'intestatario (per le società la partita IVA), sceglie email e password e conferma l'email. Da lì entra dalla normale pagina di accesso e vede solo l'area del suo cliente, mai il gestionale.",
           "Nello stesso riquadro vedi chi ha l'accesso e quando è entrato l'ultima volta. «Revoca» lo toglie subito; «Nuovo codice» sostituisce un codice perso, scaduto o bloccato dopo troppi tentativi sbagliati.",
-          "Al primo accesso il diportista legge l'informativa privacy del porto (quella di «Impostazioni» → «Porto») con la parte sull'uso dell'app e la accetta: la presa visione si registra da sola nella scheda del cliente, in forma digitale. Il passo dopo è «Attiva le notifiche»: con un tocco il telefono chiede il permesso; si può anche scegliere «Non ora» e attivarle più tardi da «Messaggi». Se cambi la versione dell'informativa, al prossimo accesso gliela richiediamo.",
+          "Al primo accesso il diportista legge l'informativa privacy del porto (quella di «Impostazioni» → «Porto») con la parte sull'uso dell'app e la accetta: la presa visione si registra da sola nella scheda del cliente, in forma digitale. Il passo dopo è «Attiva le notifiche»: con un tocco il telefono chiede il permesso; si può anche scegliere «Non ora» e attivarle più tardi da «Messaggi». Se cambi il testo dell'informativa, al prossimo accesso gliela richiediamo.",
           "Nell'app il diportista vede la foto della sua barca, se l'avete caricata (altrimenti la sagoma del tipo di barca); non può cambiarla.",
         ],
       },
@@ -225,7 +225,8 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Correggere o chiudere",
         items: [
-          "Errore su un contratto attivo: «Torna in bozza», correggi e riattiva. Il numero liberato viene segnalato e lo riprende il primo contratto attivato.",
+          "Cambiare un contratto attivo: «Modifica» in alto nella scheda. Salvando, il contratto prende un numero nuovo che sostituisce il precedente (il vecchio numero non viene più usato e la stampa scrive «sostituisce il n. …»): ristampalo con «Ristampa il contratto» e fallo firmare di nuovo. Le rate già incassate restano; quelle non incassate si dividono il nuovo importo alle stesse scadenze. Se era tutto incassato e l'importo sale nasce un addebito per la differenza; se scende sotto il già incassato l'avviso dice quanto rimborsare in contabilità.",
+          "In alternativa, finché la barca non è arrivata: «Torna in bozza», correggi e riattiva. Il numero liberato viene segnalato e lo riprende il primo contratto attivato.",
           "«Annulla il contratto»: il posto torna libero e gli addebiti non incassati vengono annullati.",
           "Il contratto si chiude quando in banchina si registra la partenza della barca.",
         ],
@@ -355,8 +356,8 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Le linguette",
         items: [
-          "«Porto»: dati della società, logo della società di gestione (compare nel menu e nelle stampe), spese di gestione e quota rifiuti, nome della categoria «Ex cliente», testi del contratto e dell'informativa.",
-          "«Porto» → «Testo del contratto»: le parti fisse del contratto stampato si scrivono come servono al porto: titolo, apertura, paragrafo del Locatore, testi degli articoli 1, 2 e 3, «cede in locazione» e le scritte sotto le firme; si può anche togliere il riquadro «In sintesi». I dati di ogni contratto (cliente, barca, posto, date, importi, scadenze) li aggiunge l'app; nei testi i campi tra graffe, come {porto} o {iva}, si riempiono da soli (l'elenco è sotto ogni testo). «Torna al testo predefinito» rimette il modello. Le condizioni dall'articolo 4 e l'approvazione specifica sono nel riquadro «Privacy e condizioni di contratto». Le modifiche valgono alla prossima stampa di ogni contratto, anche di quelli già fatti.",
+          "«Porto»: dati della società, logo della società di gestione (compare nel menu e nelle stampe), spese di gestione e quota rifiuti, nome della categoria «Ex cliente», testo dell'informativa privacy.",
+          "«Contratto»: tutto il contratto stampato, dal titolo alle firme, si scrive come serve al porto in un unico testo. I dati di ogni contratto entrano dai campi tra graffe (scegli il campo nella colonna a lato e si inserisce dove sta il cursore): per esempio {conduttore} (tutti i dati del cliente), {unita} (tutti i dati della barca), {posto}, {inizio}, {fine}, {canone}, {totale}; da soli su una riga {sintesi} (riquadro «In sintesi»), {elenco_spazi}, {tabella_canone} e {firme}. A inizio riga «# » fa il titolo, «## » una riga al centro in grassetto, «4)» un articolo con il numero in grassetto, «- » una voce di elenco; **testo** va in grassetto. Dati e importi si stampano in grassetto da soli. Sotto c'è l'anteprima sull'ultimo contratto; «Ripristina il modello» rimette il contratto originale. Le modifiche valgono alla prossima stampa di ogni contratto, anche di quelli già fatti.",
           "«Porto» → «Area diportisti e allerte»: orari dell'ufficio e informazioni utili che i diportisti vedono nell'app, posizione del porto (da Google Maps) per capire se burrasca e mare agitato lo riguardano, zona di allerta della Protezione Civile (trovata dal Comune, oppure scelta a mano) e, se volete, l'invio automatico dell'avviso.",
           "«Darsene e posti»: in alto le darsene, affiancate, ognuna con la barra di oggi (occupati, liberi, non disponibili), e sopra il totale del porto; toccandone una si apre la sua scheda (sul computer sotto, a tutta larghezza; sul telefono a tutta pagina, con «Darsene» per tornare). La scheda ha due linguette: «Posti» (i posti colorati come sulla mappa, divisi per banchina e pontile) e «Darsena» (nome, sigla, prezzi, disposizione, unione ed eliminazione). Sotto la scheda c'è il riquadro «Sulla mappa». «Trova un posto» in alto apre la darsena e sceglie il posto cercato. Se manca qualcosa per partire, in cima compaiono i «Primi passi del porto».",
           "In «Posti» ogni banchina e ogni pontile della darsena ha il suo riquadro, con il tipo («Banchina» o «Pontile») e il nome: i posti sono disegnati come in porto, sopra un lato e sotto l'altro; se sono più lunghi dello schermo vanno a capo. Nel menu del riquadro: «Nome e tipo», «Disposizione dei posti», «Aggiungi posti qui» e «Rendi darsena a sé» (il riquadro che si apre si chiude con la X in alto a destra). «+ Banchina o pontile» ne crea uno nuovo, vuoto. Se la darsena ha posti non ancora divisi (per esempio dopo l'aggiornamento dell'app, quando c'erano i moduli), in cima compare «Dividi in banchine e pontili»: ogni parte staccata sulla mappa diventa una banchina o un pontile (il tipo si corregge con «Nome e tipo»); si annulla con «Indietro».",
@@ -427,7 +428,7 @@ export const GUIDE: GuideSection[] = [
           "Ho registrato un'uscita in mare per sbaglio: registra subito il rientro (e viceversa).",
           "Ho registrato una partenza per sbaglio: la partenza chiude il contratto e non si annulla. Avvisa subito l'ufficio.",
           "Ho registrato un incasso sbagliato: apri l'addebito e premi «Storna», poi registralo di nuovo.",
-          "Ho attivato un contratto con un errore: «Torna in bozza», correggi e riattiva.",
+          "Ho attivato un contratto con un errore: «Modifica» nella scheda del contratto (numero nuovo, da ristampare), oppure «Torna in bozza», correggi e riattiva.",
           "Una pagina mostra dati vecchi: ricarica la pagina.",
           "Non trovo una sezione nel menu: non è prevista per il tuo ruolo. Se ti serve, chiedi alla direzione di cambiarlo.",
           "Sul telefono Samsung l'app è scura o grigia: è Samsung Internet che, con il telefono in tema scuro, scurisce le pagine da solo (il sito non lo può impedire). In Samsung Internet tocca il menu ≡ in basso a destra e spegni «Modalità scura»; oppure menu ≡ → Impostazioni → Laboratori → attiva «Usa il tema scuro dei siti web». Poi chiudi e riapri l'app. All'apertura l'app mostra lo stesso avviso una volta.",

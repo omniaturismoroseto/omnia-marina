@@ -1,15 +1,17 @@
 import "server-only";
 import { and, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { berths, boats, charges, contractItems, contracts, movements, owners, payments, type ContractType } from "@/db/schema";
+import { berths, boats, charges, contractItems, contractReplacedNumbers, contracts, movements, owners, payments, type ContractType } from "@/db/schema";
 import { SERVICE_ITEM_KIND, SERVICE_VAT_RATES, itemHasPeriod, itemTitle, type ContractItemInput } from "@/lib/contract-items";
 import { firstFreeSeq, formatContractNumber, seqGaps } from "@/lib/contract-numbers";
 import { annualEnd, formatDate, todayRome, yearOf } from "@/lib/dates";
 import { splitVat } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL } from "@/lib/labels";
 import { occupiedUntil, splitInstalments } from "@/lib/pricing";
+import { rebaseInstalments } from "@/lib/contract-rebase";
 import { DomainError } from "./errors";
 import { assertParkingFree, resolveParkingItems } from "./parking";
+import { paidByCharge } from "./dock";
 
 export interface Actor {
   marinaId: string;
@@ -27,22 +29,35 @@ export interface InstalmentPlan {
 async function assignContractNumber(tx: Tx, marinaId: string, year: number) {
   // Un solo numeratore alla volta per porto e anno, così non nascono due contratti con lo stesso numero.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contratti:${marinaId}:${year}`}))`);
-  const rows = await tx
-    .select({ seq: contracts.seq })
-    .from(contracts)
-    .where(and(eq(contracts.marinaId, marinaId), eq(contracts.year, year), isNotNull(contracts.seq)));
-  const { seq, fillsGap } = firstFreeSeq(rows.map((r) => r.seq!));
+  const [rows, replaced] = await Promise.all([
+    tx
+      .select({ seq: contracts.seq })
+      .from(contracts)
+      .where(and(eq(contracts.marinaId, marinaId), eq(contracts.year, year), isNotNull(contracts.seq))),
+    // I numeri sostituiti da una modifica restano occupati.
+    tx
+      .select({ seq: contractReplacedNumbers.seq })
+      .from(contractReplacedNumbers)
+      .where(and(eq(contractReplacedNumbers.marinaId, marinaId), eq(contractReplacedNumbers.year, year))),
+  ]);
+  const { seq, fillsGap } = firstFreeSeq([...rows.map((r) => r.seq!), ...replaced.map((r) => r.seq)]);
   return { seq, number: formatContractNumber(year, seq), fillsGap };
 }
 
 /** Numeri di contratto rimasti liberi, anno per anno: vanno sempre segnalati finché un contratto attivato non li riprende. */
 export async function contractNumberGaps(marinaId: string, tx: Tx | typeof db = db): Promise<string[]> {
-  const rows = await tx
-    .select({ year: contracts.year, seq: contracts.seq })
-    .from(contracts)
-    .where(and(eq(contracts.marinaId, marinaId), isNotNull(contracts.seq)));
+  const [rows, replaced] = await Promise.all([
+    tx
+      .select({ year: contracts.year, seq: contracts.seq })
+      .from(contracts)
+      .where(and(eq(contracts.marinaId, marinaId), isNotNull(contracts.seq))),
+    tx
+      .select({ year: contractReplacedNumbers.year, seq: contractReplacedNumbers.seq })
+      .from(contractReplacedNumbers)
+      .where(eq(contractReplacedNumbers.marinaId, marinaId)),
+  ]);
   const byYear = new Map<number, number[]>();
-  for (const r of rows) byYear.set(r.year, [...(byYear.get(r.year) ?? []), r.seq!]);
+  for (const r of [...rows, ...replaced]) byYear.set(r.year, [...(byYear.get(r.year) ?? []), r.seq!]);
   return [...byYear.entries()].sort(([a], [b]) => a - b).flatMap(([year, seqs]) => seqGaps(seqs).map((seq) => formatContractNumber(year, seq)));
 }
 
@@ -334,6 +349,105 @@ export async function updateDraftContract(tx: Tx, actor: Actor, contractId: stri
       updatedAt: new Date(),
     })
     .where(eq(contracts.id, c.id));
+}
+
+/**
+ * Modifica di un contratto attivo: stessi campi della bozza. Il contratto prende un numero nuovo (il primo libero dell'anno di
+ * inizio) che sostituisce il precedente, che resta occupato; va ristampato e firmato di nuovo. Le rate dell'ormeggio mai incassate
+ * si adeguano al nuovo canone (`rebaseInstalments`); quanto è già stato incassato oltre il nuovo canone resta da rimborsare.
+ */
+export async function updateActiveContract(
+  tx: Tx,
+  actor: Actor,
+  contractId: string,
+  input: DraftInput,
+): Promise<{ number: string; oldNumber: string; refundCents: number; extraCents: number }> {
+  const c = await loadContract(tx, actor.marinaId, contractId);
+  if (c.status !== "attivo" || !c.number || c.seq === null) throw new DomainError("Si possono modificare così solo i contratti attivi.");
+  if (input.endDate < input.startDate) throw new DomainError("La data di fine precede la data di inizio.", "endDate");
+  if (!input.berthId) throw new DomainError("Un contratto attivo deve avere il suo posto barca.", "berthId");
+  const [owner] = await tx.select({ id: owners.id }).from(owners).where(and(eq(owners.id, input.ownerId), eq(owners.marinaId, actor.marinaId))).limit(1);
+  if (!owner) throw new DomainError("Cliente non trovato.", "ownerId");
+  const [boat] = await tx.select().from(boats).where(and(eq(boats.id, input.boatId), eq(boats.marinaId, actor.marinaId))).limit(1);
+  if (!boat) throw new DomainError("Barca non trovata.", "boatId");
+  if (boat.ownerId !== input.ownerId) throw new DomainError("La barca non appartiene al cliente selezionato.", "boatId");
+  await assertOwnBerth(tx, actor.marinaId, input.berthId);
+  const until = occupiedUntil(input.type, input.startDate, input.endDate);
+  await assertBerthUsable(tx, actor.marinaId, input.berthId, boat, input.startDate, until, c.id);
+
+  // Il numero vecchio resta occupato; il nuovo è il primo libero (lo calcola tenendo conto anche di quello appena sostituito).
+  await tx.insert(contractReplacedNumbers).values({ marinaId: actor.marinaId, contractId: c.id, year: c.year, seq: c.seq, number: c.number });
+  const year = yearOf(input.startDate);
+  const { seq, number } = await assignContractNumber(tx, actor.marinaId, year);
+  await tx
+    .update(contracts)
+    .set({
+      ownerId: input.ownerId,
+      boatId: input.boatId,
+      berthId: input.berthId,
+      type: input.type,
+      year,
+      seq,
+      number,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      occupiedUntil: until,
+      amountCents: input.amountCents,
+      vatRate: input.vatRate,
+      signedOn: input.signedOn,
+      notes: input.notes,
+      updatedAt: new Date(),
+    })
+    .where(eq(contracts.id, c.id));
+  if (input.ownerId !== c.ownerId) await clearFormer(tx, actor.marinaId, input.ownerId);
+
+  // Addebiti del contratto con quanto incassato su ciascuno.
+  const rows = await tx
+    .select({ id: charges.id, kind: charges.kind, description: charges.description, dueDate: charges.dueDate, grossCents: charges.grossCents, paidCents: sql<number>`coalesce(${paidByCharge.paid}, 0)::int` })
+    .from(charges)
+    .leftJoin(paidByCharge, eq(paidByCharge.chargeId, charges.id))
+    .where(and(eq(charges.contractId, c.id), eq(charges.marinaId, actor.marinaId), sql`${charges.cancelledAt} is null`));
+  const plan = rebaseInstalments(
+    rows.filter((r) => r.kind === "ormeggio"),
+    input.amountCents,
+  );
+  const byId = new Map(plan.updates.map((u) => [u.id, u.grossCents]));
+  const cancelled = new Set(plan.cancel);
+  for (const r of rows) {
+    if (cancelled.has(r.id)) {
+      await tx.update(charges).set({ cancelledAt: new Date() }).where(eq(charges.id, r.id));
+      continue;
+    }
+    if (r.paidCents > 0) continue;
+    // Le rate mai incassate prendono il numero nuovo nella descrizione e, se dell'ormeggio, il nuovo importo e l'aliquota.
+    const description = r.description.split(c.number).join(number);
+    if (r.kind === "ormeggio") {
+      const grossCents = byId.get(r.id) ?? r.grossCents;
+      const { netCents, vatCents } = splitVat(grossCents, input.vatRate);
+      await tx.update(charges).set({ ownerId: input.ownerId, description, grossCents, netCents, vatCents, vatRate: input.vatRate }).where(eq(charges.id, r.id));
+    } else {
+      await tx.update(charges).set({ ownerId: input.ownerId, description }).where(eq(charges.id, r.id));
+    }
+  }
+  if (plan.extraCents > 0) {
+    const today = todayRome();
+    const { netCents, vatCents } = splitVat(plan.extraCents, input.vatRate);
+    await tx.insert(charges).values({
+      marinaId: actor.marinaId,
+      ownerId: input.ownerId,
+      contractId: c.id,
+      kind: "ormeggio",
+      description: `Ormeggio ${CONTRACT_TYPE_LABEL[input.type].toLowerCase()} · contratto ${number} · adeguamento del canone`,
+      issueDate: today,
+      dueDate: today,
+      netCents,
+      vatRate: input.vatRate,
+      vatCents,
+      grossCents: plan.extraCents,
+      createdBy: actor.userId,
+    });
+  }
+  return { number, oldNumber: c.number, refundCents: plan.refundCents, extraCents: plan.extraCents };
 }
 
 // Da attivo a bozza: il contratto perde il numero e gli addebiti (mai incassati), il posto torna libero.

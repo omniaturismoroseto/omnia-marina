@@ -217,7 +217,7 @@ export default page(async function OwnerPage({ params }: { params: Promise<{ id:
                   {contractRows.map((c) => (
                     <tr key={c.id}>
                       <td>
-                        <Link href={`/contratti/${c.id}`} className="link">
+                        <Link href={`/contratti/${c.id}?da=cliente`} className="link">
                           {contractNumberLabel(c.number)}
                         </Link>
                         <span className="block text-xs text-muted">

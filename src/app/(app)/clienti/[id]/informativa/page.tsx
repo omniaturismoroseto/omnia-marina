@@ -54,7 +54,7 @@ export default page(async function PrivacyNoticePage({ params }: { params: Promi
       </div>
 
       <article className="card mx-auto max-w-3xl p-5 text-[13.5px] leading-relaxed sm:p-8 print:max-w-none print:border-0 print:p-0 print:text-[12px] print:leading-normal print:shadow-none">
-        {/* Stessa intestazione del contratto: su telefono logo, nome e versione vanno uno sotto l'altro. */}
+        {/* Stessa intestazione del contratto: su telefono logo, nome e titolo vanno uno sotto l'altro. */}
         <header className="mb-5 flex flex-col gap-3 border-b-2 border-ink pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6 print:flex-row print:items-start print:justify-between print:gap-6">
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4 print:flex-row print:items-center print:gap-4">
             {logo && <PortLogo logo={logo} alt="" className="h-14 w-auto max-w-[10rem] shrink-0" />}
@@ -64,8 +64,7 @@ export default page(async function PrivacyNoticePage({ params }: { params: Promi
             </div>
           </div>
           <div className="shrink-0 sm:text-right print:text-right">
-            <p className="text-xs tracking-widest text-muted uppercase">Informativa privacy</p>
-            <p className="font-display text-lg font-semibold">versione {marina.privacyPolicyVersion}</p>
+            <p className="font-display text-lg font-semibold">Informativa privacy</p>
           </div>
         </header>
 

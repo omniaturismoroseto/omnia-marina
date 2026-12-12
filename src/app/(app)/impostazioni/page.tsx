@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { page } from "@/components/page";
 import { PortLogo } from "@/components/port-logo";
@@ -14,7 +15,7 @@ import { latestCivilBulletin } from "@/server/civil-protection";
 import { weatherEnabled } from "@/server/weather";
 import { historyState } from "@/server/settings-history";
 import { SavedHistoryButtons } from "@/components/saved-history";
-import { BoaterSettingsForm, ContractTextsForm, LegalTextsForm, MarinaForm } from "./settings-forms";
+import { BoaterSettingsForm, LegalTextsForm, MarinaForm } from "./settings-forms";
 import { SettingsTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Impostazioni" };
@@ -72,26 +73,20 @@ export default page(async function SettingsPage() {
             forecastEnabled={weatherEnabled()}
           />
         </Card>
-        <Card title="Testo del contratto">
-          <p className="mb-4 max-w-3xl text-sm text-muted">
-            Le parti fisse del contratto stampato: titolo, apertura, dati del porto, testi degli articoli 1-3 e firme. Scrivile come servono al
-            tuo porto; i dati di ogni contratto (cliente, barca, posto, date, importi e scadenze) li aggiunge l&apos;app. Le condizioni
-            dall&apos;articolo 4 e l&apos;approvazione specifica sono qui sotto. Per vedere il risultato apri la stampa di un contratto.
-          </p>
-          <ContractTextsForm texts={marina.contractTexts ?? {}} summary={marina.contractSummary} />
-        </Card>
-        <Card title="Privacy e condizioni di contratto">
-          <div className="mb-4">
+        <Card title="Informativa privacy">
+          <div className="mb-4 space-y-2">
             <Notice tone="sea">
-              I testi precompilati sono modelli di partenza: falli verificare dal tuo consulente legale o privacy prima di usarli con i clienti.
+              Il testo precompilato è un modello di partenza: fallo verificare dal tuo consulente legale o privacy prima di usarlo con i clienti.
             </Notice>
+            <p className="text-sm text-muted">
+              Il testo del contratto si scrive nella sezione{" "}
+              <Link href="/impostazioni/contratto" className="link">
+                Contratto
+              </Link>
+              .
+            </p>
           </div>
-          <LegalTextsForm
-            version={marina.privacyPolicyVersion}
-            privacyText={marina.privacyPolicyText ?? ""}
-            contractTerms={marina.contractTerms ?? ""}
-            contractApprovalText={marina.contractApprovalText ?? ""}
-          />
+          <LegalTextsForm privacyText={marina.privacyPolicyText ?? ""} />
         </Card>
       </div>
     </>

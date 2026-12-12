@@ -162,17 +162,29 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Numerazione dei contratti: le bozze non hanno numero (`seq`/`number` vuoti, in stampa «BOZZA»); il numero nasce all'attivazione
   ed è il più basso libero dell'anno (`src/lib/contract-numbers.ts`, `assignContractNumber`). «Torna in bozza» (`revertToDraft`) libera
   numero e addebiti mai incassati; i buchi (`contractNumberGaps`) si segnalano in elenco contratti e cruscotto finché non vengono ripresi.
-  Solo le bozze si modificano (`/contratti/[id]/modifica`, `updateDraftContract`). Mostrare i numeri con `contractNumberLabel`.
+  Bozze e contratti attivi si modificano da `/contratti/[id]/modifica` (`saveDraftContract`: `updateDraftContract` per le bozze,
+  `updateActiveContract` per gli attivi). Un attivo modificato prende un numero nuovo; il vecchio va in `contract_replaced_numbers`
+  e resta occupato (né buco né ripreso: `assignContractNumber` e `contractNumberGaps` lo contano). La stampa scrive «sostituisce il n. …»,
+  la scheda mostra l'avviso «Ristampa il contratto» (`?sostituito=`). Le rate dell'ormeggio mai incassate si ridividono il nuovo canone
+  (`rebaseInstalments` in `src/lib/contract-rebase.ts`): le incassate restano, con tutto incassato nasce un addebito per la differenza,
+  sotto il già incassato si annullano le aperte e si segnala il rimborso. Mostrare i numeri con `contractNumberLabel`.
+  «Indietro» e «Annulla»: il nuovo contratto torna alla scheda di barca o cliente, o alla mappa; la scheda del contratto torna da dove
+  si è arrivati con `?da=cliente|barca|mappa`.
   Dopo il salvataggio o l'attivazione (`?attivato=1`) di un contratto già cominciato e con la barca attesa, la scheda chiede se è già in porto
   (`ArrivalQuestion`): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
   a mezzogiorno di quel giorno).
-- Contratto stampato (`/contratti/[id]/stampa`): gli articoli 1-3 (oggetto, canone, spese) li compone la pagina con i dati
-  del contratto, ma le parti fisse (titolo, apertura, Locatore, «cede in locazione», testi degli articoli 1-3, firme) sono
-  `marinas.contract_texts` per chiave di `CONTRACT_PARTS` (`src/lib/contract-texts.ts`, campi tra graffe, si salvano solo quelle diverse dal
-  predefinito) e `marinas.contract_summary` accende il riquadro «In sintesi»; si scrivono in Impostazioni → Porto → «Testo del contratto»; dal 4 in poi stampa `marinas.contract_terms`, poi l'approvazione specifica `marinas.contract_approval_text`
-  (modelli in `src/lib/contract-texts.ts`). Spazi a terra, posti auto, carrello e spese fisse sono `contract_items`, ognuna con
+- Contratto stampato (`/contratti/[id]/stampa`, area diportista, anteprima in Impostazioni → Contratto): un solo componente
+  (`ContractDocument` in `src/components/contract-document.tsx`). L'intestazione (logo, società, numero) è fissa; tutto il resto è il
+  modello del porto `marinas.contract_template`, scritto in Impostazioni → Contratto (`/impostazioni/contratto`, `saveContractTemplate`).
+  Vuoto = `defaultContractTemplate` ricavato dalle colonne di prima (`contract_texts`, `contract_terms`, `contract_approval_text`,
+  `contract_summary`). Formato e campi in `src/lib/contract-template.ts` (`TEMPLATE_FIELDS`, `parseTemplate`): «# » titolo, «## » riga al
+  centro, «4)» articolo, «- » voce, `**grassetto**`; campi tra graffe in linea (dati e importi sempre in grassetto, le frasi in tondo:
+  `PLAIN_FIELDS`) e riquadri da soli su una riga (`{sintesi}`, `{elenco_spazi}`, `{tabella_canone}`, `{firme}`). Scritte sotto le firme:
+  `contract_texts.signTenant/signLessor`. Spazi a terra, posti auto, carrello e spese fisse sono `contract_items`, ognuna con
   il proprio addebito (`src/server/contracts.ts`). Le voci `servizio` (cauzioni e altri servizi presi dal listino con
   `src/server/list-extras.ts`) hanno descrizione e aliquota propria (`vat_rate` 0 = senza IVA) e possono essere più d'una.
+- Informativa privacy: solo il testo in Impostazioni → Porto. `privacy_policy_version` non si scrive e non si stampa: aumenta da
+  sola quando cambia il testo (`saveLegalTexts`), così i diportisti la rivedono al prossimo accesso.
 - Riconoscimento automatico: `src/server/plan-ai.ts` chiama Claude (`claude-opus-5-5`). Con `ANTHROPIC_API_KEY` (in produzione dal
   segreto `anthropic-api-key` di Secret Manager) usa l'API Anthropic diretta, con `fallbacks: "default"` lato server; altrimenti, con
   `ANTHROPIC_VERTEX_PROJECT_ID` (+ `CLOUD_ML_REGION`, predefinito `global`), Vertex AI con `AnthropicVertex` (Google ha negato la quota). La conversione della risposta

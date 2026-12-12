@@ -50,13 +50,22 @@ export default page(async function NewContractPage({ searchParams }: { searchPar
         .limit(1)
     : [];
   const berthId = chosenBerth?.id ?? "";
+  // «Indietro» e «Annulla» tornano da dove si è partiti: scheda della barca, del cliente, mappa o elenco dei contratti.
+  const fromOwner = ownerList.find((o) => o.id === ownerId);
+  const back = boat
+    ? { href: `/barche/${boat.id}`, label: boat.name }
+    : fromOwner && uuidOrNull(sp.cliente)
+      ? { href: `/clienti/${fromOwner.id}`, label: fromOwner.name }
+      : chosenBerth
+        ? { href: `/mappa?posto=${chosenBerth.id}`, label: "Mappa" }
+        : { href: "/contratti", label: "Contratti" };
 
   // Schema del porto per «Scegli dalla mappa».
   const [map, priceLists] = await Promise.all([loadPlanMap(ctx.marinaId), listsWithExtras(ctx.marinaId)]);
 
   return (
     <>
-      <PageHeader help="contratti" title="Nuovo contratto" description="Assegna un posto barca a un cliente per un periodo, con importo e scadenze di pagamento." back={{ href: "/contratti", label: "Contratti" }} />
+      <PageHeader help="contratti" title="Nuovo contratto" description="Assegna un posto barca a un cliente per un periodo, con importo e scadenze di pagamento." back={back} />
       {ownerList.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -82,6 +91,7 @@ export default page(async function NewContractPage({ searchParams }: { searchPar
             startDate,
             type: berthId ? "transito" : "annuale",
           }}
+          cancelHref={back.href}
         />
       )}
     </>

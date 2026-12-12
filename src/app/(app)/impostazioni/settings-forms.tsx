@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { ActionButton, CheckboxField, Field, Form, FormMessage, SelectField, Submit, TextareaField, useFormResult } from "@/components/form";
 import { pierGroupKey } from "@/lib/pricing";
 import { moneyInput } from "@/lib/format";
-import { CONTRACT_APPROVAL_TEMPLATE, CONTRACT_FIELD_LABEL, CONTRACT_PARTS, CONTRACT_TERMS_TEMPLATE } from "@/lib/contract-texts";
 import {
   addMember,
   changeMemberRole,
@@ -18,7 +17,6 @@ import {
   saveBerth,
   saveBoaterSettings,
   saveCategory,
-  saveContractTexts,
   saveLegalTexts,
   saveMarina,
   savePier,
@@ -83,23 +81,6 @@ export function MarinaForm({ marina }: { marina: Marina }) {
         <FormMessage />
       </div>
     </Form>
-  );
-}
-
-// Rimette nel campo il testo modello; si salva solo premendo "Salva i testi".
-function RestoreTemplate({ field, text, label = "Usa il testo modello" }: { field: string; text: string; label?: string }) {
-  return (
-    <button
-      type="button"
-      className="link text-sm"
-      onClick={(e) => {
-        const el = e.currentTarget.form?.elements.namedItem(field);
-        if ((el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) && (el.value.trim() === "" || window.confirm("Sostituire il testo attuale con il modello?")))
-          el.value = text;
-      }}
-    >
-      {label}
-    </button>
   );
 }
 
@@ -205,27 +186,9 @@ export function BoaterSettingsForm({
   );
 }
 
-export function LegalTextsForm({
-  version,
-  privacyText,
-  contractTerms,
-  contractApprovalText,
-}: {
-  version: string;
-  privacyText: string;
-  contractTerms: string;
-  contractApprovalText: string;
-}) {
+export function LegalTextsForm({ privacyText }: { privacyText: string }) {
   return (
     <Form action={saveLegalTexts} className="space-y-4">
-      <Field
-        name="privacyPolicyVersion"
-        label="Versione dell'informativa"
-        defaultValue={version}
-        required
-        wrapperClassName="max-w-40"
-        hint="Aumentala quando cambi il testo."
-      />
       <TextareaField
         name="privacyPolicyText"
         label="Informativa sul trattamento dei dati"
@@ -234,83 +197,12 @@ export function LegalTextsForm({
         hint={
           <>
             Puoi usare <code>{"{{titolare}}"}</code>, <code>{"{{indirizzo}}"}</code>, <code>{"{{email}}"}</code> e <code>{"{{porto}}"}</code>: vengono sostituiti con i dati del porto.
+            Quando cambi il testo, ai diportisti che usano l&apos;app viene chiesto di rileggerla.
           </>
         }
       />
-      <div>
-        <TextareaField
-          name="contractTerms"
-          label="Condizioni del contratto (dall'articolo 4)"
-          defaultValue={contractTerms}
-          rows={14}
-          hint="Gli articoli 1-3 (oggetto, canone, spese) li compone l'app con i dati del contratto. Ogni articolo inizia a capo con il suo numero, es. «5)»."
-        />
-        <RestoreTemplate field="contractTerms" text={CONTRACT_TERMS_TEMPLATE} />
-      </div>
-      <div>
-        <TextareaField
-          name="contractApprovalText"
-          label="Approvazione specifica delle clausole (artt. 1341-1342 c.c.)"
-          defaultValue={contractApprovalText}
-          rows={5}
-          hint="Stampata dopo le firme, con una seconda firma del cliente. Se cambi la numerazione degli articoli, aggiornala anche qui."
-        />
-        <RestoreTemplate field="contractApprovalText" text={CONTRACT_APPROVAL_TEMPLATE} />
-      </div>
       <div className="flex items-center gap-3">
-        <Submit>Salva i testi</Submit>
-        <FormMessage />
-      </div>
-    </Form>
-  );
-}
-
-/**
- * Testo del contratto stampato: titolo, apertura, paragrafo del Locatore, testi fissi degli articoli 1-3 e firme, con i campi tra
- * graffe che l'app riempie. I dati del contratto (cliente, barca, posto, periodi, importi) restano automatici.
- */
-export function ContractTextsForm({ texts, summary }: { texts: Record<string, string>; summary: boolean }) {
-  return (
-    <Form action={saveContractTexts} className="space-y-4">
-      {CONTRACT_PARTS.map((part) => (
-        <div key={part.key}>
-          {(() => {
-            const hint = (
-              <>
-                {part.hint}
-                {part.fields.length > 0 && (
-                  <>
-                    {" "}
-                    Campi:{" "}
-                    {part.fields.map((field, i) => (
-                      <span key={field}>
-                        {i > 0 && "; "}
-                        <code>{`{${field}}`}</code> = {CONTRACT_FIELD_LABEL[field]}
-                      </span>
-                    ))}
-                    .
-                  </>
-                )}
-              </>
-            );
-            // Le parti di una riga (la riga tra le parti, le firme) in un campo semplice; le altre in un riquadro di testo.
-            return part.rows === 1 ? (
-              <Field name={part.key} label={part.label} defaultValue={texts[part.key] ?? part.text} hint={hint} maxLength={200} />
-            ) : (
-              <TextareaField name={part.key} label={part.label} defaultValue={texts[part.key] ?? part.text} rows={part.rows} hint={hint} />
-            );
-          })()}
-          <RestoreTemplate field={part.key} text={part.text} label="Torna al testo predefinito" />
-        </div>
-      ))}
-      <CheckboxField
-        name="contractSummary"
-        label="Riquadro «In sintesi» in testa al contratto"
-        defaultChecked={summary}
-        hint="Posto, unità, periodo, assicurazione, canone, spese, totale e rate in un riquadro prima del testo."
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <Submit>Salva il testo del contratto</Submit>
+        <Submit>Salva l&apos;informativa</Submit>
         <FormMessage />
       </div>
     </Form>
