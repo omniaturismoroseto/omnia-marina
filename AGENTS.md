@@ -175,7 +175,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   «Indietro» e «Annulla»: il nuovo contratto torna alla scheda di barca o cliente, o alla mappa; la scheda del contratto torna da dove
   si è arrivati con `?da=cliente|barca|mappa`.
   Dopo il salvataggio o l'attivazione (`?attivato=1`) di un contratto già cominciato e con la barca attesa, la scheda chiede se è già in porto
-  (`ArrivalQuestion`): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
+  (`ArrivalQuestion`, finestra `<dialog>` aperta da sola): «Sì» chiama `registerMovement` con `arrivedOn` (giorno dell'arrivo tra inizio e oggi; nel passato `recordMovement` lo segna
   a mezzogiorno di quel giorno).
 - Contratto stampato (`/contratti/[id]/stampa`, area diportista, anteprima in Impostazioni → Contratto): un solo componente
   (`ContractDocument` in `src/components/contract-document.tsx`). L'intestazione (logo, società, numero) è fissa; tutto il resto è il
