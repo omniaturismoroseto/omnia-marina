@@ -15,7 +15,8 @@ import { one, type SearchParams } from "@/lib/params";
 export const metadata: Metadata = { title: "Barche" };
 
 export default page(async function BoatsPage({ searchParams }: { searchParams: SearchParams }) {
-  const ctx = await requireMarina();
+  // Solo ufficio e direzione: l'operatore di banchina trova le barche con la ricerca della pagina Banchina.
+  const ctx = await requireMarina(OFFICE);
   const office = OFFICE.includes(ctx.role);
   const q = one((await searchParams).q).trim();
   const today = todayRome();

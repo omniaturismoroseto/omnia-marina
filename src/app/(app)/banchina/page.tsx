@@ -14,7 +14,7 @@ import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDate, formatDateLong, formatDateTime, formatTime, parseISO, todayRome } from "@/lib/dates";
 import { formatDimensions, formatMeters, formatMoney } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL, MOVEMENT_LABEL, TASK_KIND_LABEL, TASK_PRIORITY_LABEL } from "@/lib/labels";
-import { getDockRows, getOpenTasks, getRecentMovements, getUndoableMovements, type DockRow } from "@/server/dock";
+import { getDockRows, getOpenTasks, getRecentMovements, getUndoableMovements, getUpcomingRows, type DockRow } from "@/server/dock";
 import { undoMovementAction } from "@/server/dock-actions";
 import { UNDO_MINUTES } from "@/lib/movement-undo";
 import { DockSearch } from "./dock-search";
@@ -72,7 +72,7 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
   const startOfDay = new Date(parseISO(today).getTime() - 2 * 3_600_000);
 
   const sp = await searchParams;
-  const [rows, tasks, moves, berthList, [marina], undoable, round] = await Promise.all([
+  const [rows, tasks, moves, berthList, [marina], undoable, round, upcoming] = await Promise.all([
     getDockRows(ctx.marinaId, today),
     getOpenTasks(ctx.marinaId),
     getRecentMovements(ctx.marinaId, startOfDay),
@@ -84,6 +84,7 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
     db.select({ vhf: marinas.vhfChannel }).from(marinas).where(eq(marinas.id, ctx.marinaId)),
     getUndoableMovements(ctx.marinaId),
     openRound(db, ctx.marinaId),
+    getUpcomingRows(ctx.marinaId, today),
   ]);
   // Per la ricerca: solo i dati che servono nel browser (niente importi).
   const searchRows = rows.map((r) => ({
@@ -92,6 +93,7 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
     endDate: r.endDate,
     boatId: r.boatId,
     boatName: r.boatName,
+    registration: r.registration,
     lengthCm: r.lengthCm,
     beamCm: r.beamCm,
     ownerName: r.ownerName,
@@ -152,7 +154,7 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
       )}
 
       <div className="mb-4">
-        <DockSearch rows={searchRows} berths={searchBerths} today={today} />
+        <DockSearch rows={searchRows} berths={searchBerths} upcoming={upcoming} today={today} />
       </div>
 
       {/* Appena registrati: «Annulla» per qualche minuto, se un tocco è finito sul pulsante sbagliato. */}

@@ -85,7 +85,7 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Cerca un posto o una barca",
         items: [
-          "In cima c'è «Cerca posto o barca»: scrivi il codice del posto (per esempio «C7») o il nome della barca o del proprietario. Compaiono subito la barca, il telefono e i pulsanti per arrivo, uscita e partenza; un posto senza barca dice se oggi è libero.",
+          "In cima c'è «Cerca posto o barca»: scrivi il codice del posto (per esempio «C7»), il nome o la matricola della barca o il nome del proprietario. Compaiono subito la barca, il telefono e i pulsanti per arrivo, uscita e partenza; un posto senza barca dice se oggi è libero. Si trovano anche le barche con un contratto che comincia più avanti («Arriva il …»); le vecchie barche e quelle senza posto non compaiono. Tocca il nome della barca per aprire la sua scheda: foto, proprietario, assicurazione e movimenti.",
           "Sotto, le allerte stanno in una riga: «Nessuna allerta meteo o mare per il porto», oppure il riquadro rosso con l'avviso. «Apri le allerte» porta ai bollettini.",
         ],
       },
@@ -198,7 +198,7 @@ export const GUIDE: GuideSection[] = [
     id: "barche",
     title: "Barche",
     icon: "boats",
-    roles: ALL,
+    roles: OFFICE,
     purpose: "Le unità da diporto, con misure, proprietario, assicurazione e posto assegnato.",
     steps: [
       {
@@ -212,7 +212,7 @@ export const GUIDE: GuideSection[] = [
         ],
       },
     ],
-    tips: ["Le misure si scrivono in metri, con la virgola (es. 9,50).", "L'operatore di banchina consulta le barche ma non le modifica."],
+    tips: ["Le misure si scrivono in metri, con la virgola (es. 9,50).", "L'operatore di banchina non ha la voce «Barche»: con «Cerca posto o barca» nella pagina Banchina trova solo le barche con il posto o in arrivo e ne apre la scheda, senza modificarla."],
     link: { href: "/barche", label: "Apri le barche" },
   },
   {

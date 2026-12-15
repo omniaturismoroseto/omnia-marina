@@ -21,6 +21,7 @@ import { uuidOrNull } from "@/lib/params";
 import { contractNumberLabel } from "@/lib/contract-numbers";
 import { deleteBoat } from "@/server/boat-actions";
 import { visibleUser } from "@/lib/account-manager";
+import { dockCanSeeBoat } from "@/server/dock";
 
 export const metadata: Metadata = { title: "Scheda barca" };
 
@@ -39,6 +40,8 @@ export default page(async function BoatPage({ params }: { params: Promise<{ id: 
   if (!row) notFound();
   const { boat } = row;
   const today = todayRome();
+  // L'operatore di banchina vede solo le barche con il posto o con un arrivo in programma.
+  if (!office && !(await dockCanSeeBoat(ctx.marinaId, boat.id, today))) notFound();
 
   const [contractRows, moveRows] = await Promise.all([
     db
@@ -77,7 +80,7 @@ export default page(async function BoatPage({ params }: { params: Promise<{ id: 
     <>
       <PageHeader
         title={boat.name}
-        back={{ href: "/barche", label: "Barche" }}
+        back={office ? { href: "/barche", label: "Barche" } : { href: "/banchina", label: "Banchina" }}
         description={
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge>{BOAT_TYPE_LABEL[boat.type]}</Badge>

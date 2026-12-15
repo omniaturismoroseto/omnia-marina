@@ -26,6 +26,7 @@ import {
 import { DomainError, toFormState } from "@/server/errors";
 import { setOwnerFormer } from "@/server/owners";
 import { checkBerth, createTaskRecord, finishRound, openRound, startRound } from "@/server/dock-rounds";
+import { dockCanSeeBoat } from "@/server/dock";
 import { photoFromForm } from "@/server/task-photos";
 import { importOwners, undoOwnerImport } from "@/server/owner-import";
 import { ownerKey, type ImportBoat, type ImportOwner, type ImportRow } from "@/lib/owner-import";
@@ -724,6 +725,23 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     const [closed] = await db.select().from(dockRounds).where(eq(dockRounds.id, next));
     // Chiuso all'ora dell'ultimo controllo.
     expect(closed.finishedAt?.getTime()).toBe(longAgo.getTime() + 3_600_000);
+  });
+
+  it("operatore di banchina: vede solo le barche con il posto o con un arrivo in programma", async () => {
+    const c = await createWorld("Delta");
+    // Senza contratto: niente.
+    expect(await dockCanSeeBoat(c.marinaId, c.boatId, today)).toBe(false);
+    // Contratto che comincia più avanti: sì.
+    await create(c, { startDate: addDays(today, 10), endDate: addDays(today, 12), instalments: { count: 1, firstDueDate: addDays(today, 10), everyMonths: 1 } });
+    expect(await dockCanSeeBoat(c.marinaId, c.boatId, today)).toBe(true);
+    // Contratto già finito sulla carta.
+    await create(c, { boatId: c.otherBoatId, startDate: addDays(today, -20), endDate: addDays(today, -15), instalments: { count: 1, firstDueDate: addDays(today, -20), everyMonths: 1 } });
+    // Finché è attesa (anche in ritardo) la banchina la vede, come negli «Arrivi attesi»; conclusa e partita no.
+    expect(await dockCanSeeBoat(c.marinaId, c.otherBoatId, today)).toBe(true);
+    await db.update(contracts).set({ status: "concluso", presence: "partito" }).where(eq(contracts.boatId, c.otherBoatId));
+    expect(await dockCanSeeBoat(c.marinaId, c.otherBoatId, today)).toBe(false);
+    // Da un altro porto: no.
+    expect(await dockCanSeeBoat(a.marinaId, c.boatId, today)).toBe(false);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {
