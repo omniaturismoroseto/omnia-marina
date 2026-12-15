@@ -53,7 +53,8 @@ function BoatRow({ row, today, office, children }: { row: DockRow; today: string
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {children}
-            {row.dueCents > 0 && <Badge tone="bad">{office ? `Da incassare ${formatMoney(row.dueCents)}` : "Saldo da regolare in ufficio"}</Badge>}
+            {/* Le pendenze economiche le vedono solo ufficio e direzione. */}
+            {office && row.dueCents > 0 && <Badge tone="bad">Da incassare {formatMoney(row.dueCents)}</Badge>}
           </div>
           {row.notes && <p className="mt-1.5 text-sm text-muted">{row.notes}</p>}
         </div>
@@ -128,13 +129,14 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
         help="banchina"
         title="Banchina"
         actions={
-          <span className="flex flex-wrap gap-2">
-            <ButtonLink href="/banchina/segnalazione" variant="primary">
-              <Plus size={18} aria-hidden="true" />
+          // Una riga sola, a tutta larghezza sul telefono: le scritte vanno a capo dentro il pulsante.
+          <span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <ButtonLink href="/banchina/segnalazione" variant="primary" className="min-w-0 px-2 text-center leading-tight whitespace-normal sm:px-4">
+              <Plus size={18} aria-hidden="true" className="shrink-0" />
               Nuova segnalazione
             </ButtonLink>
-            <ButtonLink href="/banchina/giro">
-              <Checklist size={18} aria-hidden="true" />
+            <ButtonLink href="/banchina/giro" className="min-w-0 px-2 text-center leading-tight whitespace-normal sm:px-4">
+              <Checklist size={18} aria-hidden="true" className="shrink-0" />
               {round ? "Continua il giro" : "Giro di controllo"}
             </ButtonLink>
           </span>

@@ -173,7 +173,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   `dock_round_checks`, un solo giro aperto per porto, indice unico parziale; `berth_count` = posti in servizio all'inizio, per lo storico;
   dopo `ROUND_MAX_HOURS` = 12 il giro è scaduto: `openRound` lo ignora, `startRound` lo chiude con `closeStaleRounds` all'ora dell'ultimo controllo): `startRound` (riprende quello aperto), `checkBerth`
   («ok» / «problema» = nuova segnalazione sul posto e sulla barca presente), `finishRound`; filtri per struttura e «Solo da controllare».
-  Mappa per l'operatore di banchina (`dock` in `mappa/page.tsx`): la mappa subito, sotto vista, legenda e «Vedi un altro giorno».
+  Mappa per l'operatore di banchina (`dock` in `mappa/page.tsx`): il giorno in alto (`dateForm` nell'intestazione), sotto la mappa vista e legenda. L'operatore non vede pendenze economiche («Da incassare» e valore dichiarato solo per `OFFICE`).
 - Riquadro del posto sulla mappa (`src/app/(app)/mappa/berth-panel.tsx`): ufficio e direzione vedono la scheda con foto della barca,
   proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi. Calcoli puri in
   `src/lib/berth-panel.ts`. Foto della barca in `boat_photos` (`boats.has_photo`/`photo_version`), servita e caricata da

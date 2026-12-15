@@ -200,56 +200,52 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
   const hrefFor = (berthId: string) => `/mappa${qs({ data: date === today ? null : date, vista, posto: berthId })}${drawing ? "" : "#dettaglio"}`;
   const closeHref = `/mappa${qs({ data: date === today ? null : date, vista })}`;
 
+  // Il giorno da vedere: in alto, per tutti (anche per l'operatore di banchina).
   const dateForm = (
-          <form action="/mappa" className="flex items-center gap-2">
-            {vista && <input type="hidden" name="vista" value={vista} />}
-            <label htmlFor="data" className="text-sm text-muted">
-              Data
-            </label>
-            <input id="data" type="date" name="data" defaultValue={date} className="input w-auto" />
-            <button type="submit" className="btn btn-secondary">
-              Mostra
-            </button>
-            {date !== today && (
-              <Link href={`/mappa${qs({ vista })}`} className="btn btn-ghost">
-                Oggi
-              </Link>
-            )}
-          </form>
+    <form action="/mappa" className="flex flex-wrap items-center gap-2">
+      {vista && <input type="hidden" name="vista" value={vista} />}
+      <label htmlFor="data" className="text-sm text-muted">
+        Giorno
+      </label>
+      <input id="data" type="date" name="data" defaultValue={date} className="input w-auto" />
+      <button type="submit" className="btn btn-secondary">
+        Mostra
+      </button>
+      {date !== today && (
+        <Link href={`/mappa${qs({ vista })}`} className="btn btn-ghost">
+          Oggi
+        </Link>
+      )}
+    </form>
   );
 
   const viewTabs = drawing ? (
-            
-            <div className="mb-4">
-              <FilterTabs
-                current={view}
-                items={[
-                  { value: "schema", label: "Schema", href: `/mappa${qs({ data: date === today ? null : date, posto: selectedId })}` },
-                  { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: date === today ? null : date, vista: "foto", posto: selectedId })}` },
-                ]}
-              />
-            </div>
+    <div className="mb-4">
+      <FilterTabs
+        current={view}
+        items={[
+          { value: "schema", label: "Schema", href: `/mappa${qs({ data: date === today ? null : date, posto: selectedId })}` },
+          { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: date === today ? null : date, vista: "foto", posto: selectedId })}` },
+        ]}
+      />
+    </div>
   ) : null;
   const legend = (
-          <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Legenda">
-            {STATE_ORDER.filter((s) => counts[s] > 0 || s === "libero" || s === "occupato").map((s) => (
-              <li key={s} className="inline-flex items-center gap-1.5">
-                <span className={`inline-block size-3.5 rounded-sm border ${CELL[s]}`} aria-hidden="true" />
-                <span className="text-ink">{STATE_LABEL[s]}</span>
-                <span className="text-muted tabular-nums">{counts[s]}</span>
-              </li>
-            ))}
-          </ul>
+    <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Legenda">
+      {STATE_ORDER.filter((s) => counts[s] > 0 || s === "libero" || s === "occupato").map((s) => (
+        <li key={s} className="inline-flex items-center gap-1.5">
+          <span className={`inline-block size-3.5 rounded-sm border ${CELL[s]}`} aria-hidden="true" />
+          <span className="text-ink">{STATE_LABEL[s]}</span>
+          <span className="text-muted tabular-nums">{counts[s]}</span>
+        </li>
+      ))}
+    </ul>
   );
-  // Sotto la mappa, per l'operatore di banchina: vista, legenda e un altro giorno (la mappa si apre sempre su oggi).
+  // Sotto la mappa, per l'operatore di banchina: vista e legenda (il giorno resta in alto).
   const dockBelow = dock ? (
     <div className="mt-4 space-y-3">
       {viewTabs}
       {legend}
-      <details>
-        <summary className="link cursor-pointer text-sm">{date === today ? "Vedi un altro giorno" : "Cambia giorno"}</summary>
-        <div className="mt-2">{dateForm}</div>
-      </details>
     </div>
   ) : null;
   return (
@@ -257,7 +253,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
       <PageHeader help="mappa"
         title="Mappa dei posti barca"
         description={date === today ? `Situazione di oggi, ${formatDateLong(today)}.` : `Posti assegnati il ${formatDateLong(date)}.`}
-        actions={dock ? undefined : dateForm}
+        actions={dateForm}
       />
 
       {counts.total === 0 ? (
