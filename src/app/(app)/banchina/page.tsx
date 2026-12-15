@@ -108,13 +108,21 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
   const departures = rows.filter((r) => r.presence !== "atteso" && r.endDate <= today);
   const away = rows.filter((r) => r.presence === "fuori" && r.endDate > today);
   const inPort = rows.filter((r) => r.presence === "in_porto" && r.endDate > today);
-  // Filtro dell'elenco «In porto» per banchina o pontile (?struttura=).
-  const units = [...new Map(inPort.filter((r) => r.unitId).map((r) => [r.unitId!, r.unitName ?? "—"])).entries()].sort((x, y) =>
-    x[1].localeCompare(y[1], "it", { numeric: true }),
-  );
-  const unitParam = one(sp.struttura);
-  const unit = units.some(([id]) => id === unitParam) ? unitParam : null;
-  const inPortShown = unit ? inPort.filter((r) => r.unitId === unit) : inPort;
+  // Filtro dell'elenco «In porto» a due livelli: prima la darsena (?darsena=), poi una sua banchina o un suo pontile (?struttura=).
+  const byName = (x: [string, string], y: [string, string]) => x[1].localeCompare(y[1], "it", { numeric: true });
+  const darseneInPort = [...new Map(inPort.filter((r) => r.darsenaId).map((r) => [r.darsenaId!, r.darsenaName ?? "—"])).entries()].sort(byName);
+  const darsenaParam = one(sp.darsena);
+  const sectionParam = one(sp.struttura);
+  // Un vecchio collegamento con la sola struttura porta comunque alla sua darsena.
+  const darsenaOfSection = inPort.find((r) => r.sectionId && r.sectionId === sectionParam)?.darsenaId ?? null;
+  const darsenaSel = darseneInPort.some(([id]) => id === darsenaParam) ? darsenaParam : darsenaOfSection;
+  const inDarsena = darsenaSel ? inPort.filter((r) => r.darsenaId === darsenaSel) : inPort;
+  const sectionsInPort = darsenaSel
+    ? [...new Map(inDarsena.filter((r) => r.sectionId).map((r) => [r.sectionId!, r.sectionName ?? "—"])).entries()].sort(byName)
+    : [];
+  const sectionSel = sectionsInPort.some(([id]) => id === sectionParam) ? sectionParam : null;
+  const inPortShown = sectionSel ? inDarsena.filter((r) => r.sectionId === sectionSel) : inDarsena;
+  const chip = (active: boolean) => `rounded-full border px-3 py-1.5 text-sm ${active ? "border-deep bg-deep text-white" : "border-line text-ink"}`;
 
   const summary: [string, number, string][] = [
     ["Arrivi", arrivals.length, "#arrivi"],
@@ -256,22 +264,48 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
 
         <Card title={`In porto (${inPort.length})`} flush>
           <div id="in-porto" className="scroll-mt-20">
-            {units.length > 1 && (
-              <nav className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-3" aria-label="Banchina o pontile">
-                {[[null, `Tutti (${inPort.length})`] as const, ...units.map(([id, name]) => [id, `${name} (${inPort.filter((r) => r.unitId === id).length})`] as const)].map(
-                  ([id, label]) => (
+            {(darseneInPort.length > 1 || sectionsInPort.length > 1 || (darseneInPort.length === 1 && inPort.some((r) => r.sectionId))) && (
+              <div className="space-y-2 border-b border-line-soft px-4 py-3">
+                <nav className="flex flex-wrap gap-1.5" aria-label="Darsena">
+                  <Link href="/banchina#in-porto" scroll={false} aria-current={!darsenaSel ? "page" : undefined} className={chip(!darsenaSel)}>
+                    Tutti ({inPort.length})
+                  </Link>
+                  {darseneInPort.map(([id, name]) => (
                     <Link
-                      key={id ?? "tutti"}
-                      href={`/banchina${id ? `?struttura=${id}` : ""}#in-porto`}
+                      key={id}
+                      href={`/banchina?darsena=${id}#in-porto`}
                       scroll={false}
-                      aria-current={unit === id ? "page" : undefined}
-                      className={`rounded-full border px-3 py-1.5 text-sm ${unit === id ? "border-deep bg-deep text-white" : "border-line text-ink"}`}
+                      aria-current={darsenaSel === id && !sectionSel ? "page" : undefined}
+                      className={chip(darsenaSel === id)}
                     >
-                      {label}
+                      {name} ({inPort.filter((r) => r.darsenaId === id).length})
                     </Link>
-                  ),
+                  ))}
+                </nav>
+                {sectionsInPort.length > 0 && (
+                  <nav className="flex flex-wrap gap-1.5 border-l-2 border-line pl-3" aria-label="Banchina o pontile">
+                    <Link
+                      href={`/banchina?darsena=${darsenaSel}#in-porto`}
+                      scroll={false}
+                      aria-current={!sectionSel ? "page" : undefined}
+                      className={chip(!sectionSel)}
+                    >
+                      Tutta la darsena
+                    </Link>
+                    {sectionsInPort.map(([id, name]) => (
+                      <Link
+                        key={id}
+                        href={`/banchina?darsena=${darsenaSel}&struttura=${id}#in-porto`}
+                        scroll={false}
+                        aria-current={sectionSel === id ? "page" : undefined}
+                        className={chip(sectionSel === id)}
+                      >
+                        {name} ({inDarsena.filter((r) => r.sectionId === id).length})
+                      </Link>
+                    ))}
+                  </nav>
                 )}
-              </nav>
+              </div>
             )}
             {inPortShown.length === 0 ? (
               <EmptyState title="Nessuna barca in porto" />

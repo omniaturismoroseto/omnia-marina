@@ -168,8 +168,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Segnalazioni: «Nuova segnalazione» in alto (pagina `/banchina/segnalazione`, `?posto=`; dalla ricerca «Segnala un problema»), foto
   facoltativa (`TaskPhotoField`: ridotta nel browser con `shrinkPhoto` di `src/lib/shrink-photo.ts`, inviata nel campo `photo`;
   `photoFromForm`/`saveTaskPhoto` in `src/server/task-photos.ts`, tabella `task_photos`, `tasks.has_photo`, servita da
-  `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. «In porto» aperto con filtro per banchina o pontile
-  (`?struttura=`, `DockRow.unitId/unitName` = struttura o darsena). Giro di controllo (`/banchina/giro`, `dock_rounds` +
+  `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. «In porto» aperto con filtro a due livelli: darsena
+  (`?darsena=`, `DockRow.darsenaId/darsenaName`) e poi sua banchina o pontile (`?struttura=`, `DockRow.sectionId/sectionName`). App installata: `background_color` bianco nel manifest (schermata di apertura). Giro di controllo (`/banchina/giro`, `dock_rounds` +
   `dock_round_checks`, un solo giro aperto per porto, indice unico parziale; `berth_count` = posti in servizio all'inizio, per lo storico;
   dopo `ROUND_MAX_HOURS` = 12 il giro è scaduto: `openRound` lo ignora, `startRound` lo chiude con `closeStaleRounds` all'ora dell'ultimo controllo): `startRound` (riprende quello aperto), `checkBerth`
   («ok» / «problema» = nuova segnalazione sul posto e sulla barca presente), `finishRound`; filtri per struttura e «Solo da controllare».

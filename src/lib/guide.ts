@@ -116,7 +116,7 @@ export const GUIDE: GuideSection[] = [
       },
       {
         title: "Barche in porto",
-        items: ["L'elenco «In porto» è aperto: sopra ci sono le banchine e i pontili, toccane uno per vedere solo le sue barche."],
+        items: ["L'elenco «In porto» è aperto. Sopra ci sono le darsene: toccane una per vedere solo le sue barche; sotto compaiono allora i suoi pontili e le sue banchine, per restringere ancora. «Tutti» torna a tutto il porto, «Tutta la darsena» a tutta la darsena scelta."],
       },
     ],
     tips: [
