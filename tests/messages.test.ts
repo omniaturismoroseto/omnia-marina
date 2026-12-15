@@ -11,7 +11,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { db } from "@/db";
-import { berthCategories, berths, boats, contracts, messageRecipients, ownerAccess, owners, piers, pushSubscriptions, users } from "@/db/schema";
+import { berthCategories, berths, boats, contracts, messagePhotos, messageRecipients, ownerAccess, owners, piers, pushSubscriptions, users } from "@/db/schema";
 import { createMarinaWithDefaults } from "@/server/marina-setup";
 import { canSendTo, markRead, ownerMessages, resolveAudience, sendMessage, unreadCount } from "@/server/messages";
 import { generateVAPIDKeys } from "web-push";
@@ -157,5 +157,19 @@ describe.skipIf(!hasDb)("destinatari, lettura e notifiche", () => {
     await expect(
       sendMessage({ marinaId, role: "ufficio", user: { id: staffId } }, { kind: "info", title: "x", body: "y", audience: { type: "tipo", contractType: "transito" } }),
     ).rejects.toThrow(/Nessun cliente/);
+  });
+
+  it("salva la foto allegata e la segna nel messaggio", async () => {
+    // PNG minimo: bastano firma e intestazione per i controlli di tipo e misura.
+    const png = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
+    const sent = await sendMessage(
+      { marinaId, role: "ufficio", user: { id: staffId } },
+      { kind: "lavori", title: "Pontile chiuso", body: "Vedi foto.", audience: { type: "cliente", ownerId: ownerA }, photo: { bytes: png, info: { mime: "image/png", width: 1, height: 1 } } },
+    );
+    const [photo] = await db.select().from(messagePhotos).where(eq(messagePhotos.messageId, sent.messageId));
+    expect(photo).toMatchObject({ marinaId, mime: "image/png" });
+    const mine = await ownerMessages({ marinaId, ownerId: ownerA });
+    expect(mine.find((m) => m.id === sent.messageId)?.hasPhoto).toBe(true);
+    expect(mine.filter((m) => m.id !== sent.messageId).every((m) => !m.hasPhoto)).toBe(true);
   });
 });

@@ -42,6 +42,12 @@ export default page(async function MessagePage({
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card title={<Badge tone={MESSAGE_KIND_TONE[m.kind]}>{MESSAGE_KIND_LABEL[m.kind]}</Badge>}>
           <p className="text-[15px] leading-relaxed whitespace-pre-line text-ink">{m.body}</p>
+          {m.hasPhoto && (
+            <a href={`/messaggi/${m.id}/foto`} target="_blank" rel="noreferrer" className="mt-4 block">
+              {/* eslint-disable-next-line @next/next/no-img-element -- foto del messaggio servita dall'app */}
+              <img src={`/messaggi/${m.id}/foto`} alt={`Foto: ${m.title}`} className="max-h-96 w-full rounded-md border border-line object-contain" />
+            </a>
+          )}
         </Card>
         <Card title={`Letto da ${read} su ${recipients.length}`} flush>
           <ul className="divide-y divide-line-soft">

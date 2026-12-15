@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { berths, contracts, messageRecipients, messages, owners, ownerAccess, piers, users, type Role } from "@/db/schema";
+import { berths, contracts, messagePhotos, messageRecipients, messages, owners, ownerAccess, piers, users, type Role } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { CONTRACT_TYPE_LABEL } from "@/lib/labels";
 import { DomainError } from "./errors";
 import { pushToOwners } from "./push";
+import type { TaskPhoto } from "./task-photos";
 import { visibleUser } from "@/lib/account-manager";
 
 // Messaggi dal porto ai diportisti: destinatari, permessi per ruolo, invio, lettura.
@@ -83,7 +84,7 @@ export async function ownersWithApp(marinaId: string, ownerIds: string[]): Promi
 
 export async function sendMessage(
   sender: Sender,
-  input: { kind: MessageKind; title: string; body: string; audience: Audience },
+  input: { kind: MessageKind; title: string; body: string; audience: Audience; photo?: TaskPhoto | null },
 ): Promise<{ messageId: string; recipients: number; withApp: number }> {
   if (!canSendTo(sender.role, input.audience.type)) throw new DomainError("Il tuo ruolo non può scrivere a questo gruppo.", "audience");
   const { ownerIds, label } = await resolveAudience(sender.marinaId, input.audience);
@@ -92,8 +93,21 @@ export async function sendMessage(
   const messageId = await db.transaction(async (tx) => {
     const [message] = await tx
       .insert(messages)
-      .values({ marinaId: sender.marinaId, senderId: sender.user.id, kind: input.kind, title: input.title, body: input.body, audience: label })
+      .values({
+        marinaId: sender.marinaId,
+        senderId: sender.user.id,
+        kind: input.kind,
+        title: input.title,
+        body: input.body,
+        audience: label,
+        hasPhoto: Boolean(input.photo),
+      })
       .returning({ id: messages.id });
+    if (input.photo) {
+      await tx
+        .insert(messagePhotos)
+        .values({ messageId: message.id, marinaId: sender.marinaId, mime: input.photo.info.mime, data: Buffer.from(input.photo.bytes) });
+    }
     await tx.insert(messageRecipients).values(ownerIds.map((ownerId) => ({ marinaId: sender.marinaId, messageId: message.id, ownerId })));
     await audit(sender, "messaggio ai diportisti", "messaggio", message.id, `${label}: ${input.title}`, tx);
     return message.id;
@@ -118,6 +132,7 @@ export async function sentMessages(marinaId: string, limit = 100) {
       kind: messages.kind,
       title: messages.title,
       audience: messages.audience,
+      hasPhoto: messages.hasPhoto,
       createdAt: messages.createdAt,
       senderName: users.name,
       total: count(messageRecipients.id),
@@ -169,6 +184,7 @@ export async function ownerMessages(scope: OwnerScope) {
       kind: messages.kind,
       title: messages.title,
       body: messages.body,
+      hasPhoto: messages.hasPhoto,
       createdAt: messages.createdAt,
       readAt: messageRecipients.readAt,
     })
