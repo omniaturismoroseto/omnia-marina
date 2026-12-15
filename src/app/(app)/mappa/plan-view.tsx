@@ -19,7 +19,7 @@ export type PlanViewBerth = Pick<BoardBerth, "id" | "code" | "planX" | "planY" |
 
 // Colori della barca per stato: `line` (contorno, dettagli e codice) e `soft` (tinta chiara dello scafo da vicino); da lontano lo
 // scafo è pieno di `line`. «Sagoma» (`ghost`) = barca assegnata ma non in porto: tinta chiara e contorno tratteggiato sempre.
-const BOAT: Record<BerthState, { line: string; soft: string; ghost?: boolean } | null> = {
+export const BOAT: Record<BerthState, { line: string; soft: string; ghost?: boolean } | null> = {
   libero: null,
   fermo: null,
   occupato: { line: "#24497a", soft: "#dbe5f1" },
@@ -30,7 +30,7 @@ const BOAT: Record<BerthState, { line: string; soft: string; ghost?: boolean } |
 };
 
 /** La barca vista dall'alto, nello stile della pianta nautica: scafo chiaro con contorno e dettagli nel colore dello stato. */
-function BoatMark({ icon, color, m }: { icon: BoatIcon; color: NonNullable<(typeof BOAT)[BerthState]>; m: number }) {
+export function BoatMark({ icon, color, m }: { icon: BoatIcon; color: NonNullable<(typeof BOAT)[BerthState]>; m: number }) {
   const width = 0.1 * m;
   const dash = color.ghost ? `${0.35 * m} ${0.25 * m}` : undefined;
   const fillOf = (fill: "hull" | "deck" | "line" | "none") =>
@@ -55,7 +55,7 @@ function BoatMark({ icon, color, m }: { icon: BoatIcon; color: NonNullable<(type
 }
 
 // Aspetto del posto (lo specchio d'acqua) sotto la barca.
-function slotStyle(state: BerthState, mode: "foto" | "schema") {
+export function slotStyle(state: BerthState, mode: "foto" | "schema") {
   if (state === "libero") return { fill: mode === "foto" ? "#ffffff" : "#dff1e9", fillOpacity: mode === "foto" ? 0.75 : 1, stroke: "#1b6b4f", text: "#1b6b4f" };
   if (state === "fermo") return { fill: "#d9d6cc", fillOpacity: 0.9, stroke: "#8794a0", text: "#566876" };
   return mode === "foto"
