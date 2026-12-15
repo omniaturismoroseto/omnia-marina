@@ -476,3 +476,27 @@ export async function PortWeatherCard({ marinaId, role, full = false }: { marina
     </Card>
   );
 }
+
+/**
+ * Allerte in una riga (pagina Banchina): con un avviso il riquadro rosso, altrimenti solo «nessuna allerta» e il collegamento.
+ * Niente richiami alle impostazioni: chi è in banchina non li può sistemare.
+ */
+export async function PortWeatherLine({ marinaId, role }: { marinaId: string; role: Role }) {
+  const c = await portConditions(marinaId);
+  if (c.worthSending) {
+    return (
+      <div className="space-y-1.5">
+        <AlertStrip c={c} role={role} />
+        <Link href="/meteo" className="link text-sm">
+          Apri le allerte
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <Link href="/meteo" className="card flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:border-faint">
+      <span className="text-ink">Nessuna allerta meteo o mare per il porto</span>
+      <span className="link shrink-0">Apri le allerte</span>
+    </Link>
+  );
+}

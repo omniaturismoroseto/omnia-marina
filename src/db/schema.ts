@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /*
  * Convenzioni
@@ -50,6 +51,7 @@ export const ledgerAccountEnum = pgEnum("ledger_account", ["cassa", "banca"]);
 export const taskKindEnum = pgEnum("task_kind", ["assistenza", "manutenzione", "segnalazione", "servizio"]);
 export const taskPriorityEnum = pgEnum("task_priority", ["bassa", "normale", "alta"]);
 export const taskStatusEnum = pgEnum("task_status", ["aperta", "in_corso", "chiusa"]);
+export const roundCheckEnum = pgEnum("round_check", ["ok", "problema"]);
 // Messaggi ai diportisti: urgente (meteo, sicurezza: si chiede la conferma di lettura), lavori e disservizi, informazioni.
 export const messageKindEnum = pgEnum("message_kind", ["urgente", "lavori", "info"]);
 
@@ -857,6 +859,12 @@ export const movements = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     note: text("note"),
+    // Com'era il contratto prima del movimento, per «Annulla» (presenza; per la partenza anche fine e occupazione del posto).
+    prevPresence: presenceEnum("prev_presence"),
+    prevEndDate: date("prev_end_date"),
+    prevOccupiedUntil: date("prev_occupied_until"),
+    // Quando è stato registrato (`at` può essere un giorno passato): «Annulla» vale per pochi minuti da qui.
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow(),
   },
   (t) => [index("movements_marina_at_idx").on(t.marinaId, t.at), index("movements_boat_idx").on(t.boatId, t.at)],
 );
@@ -988,8 +996,66 @@ export const tasks = pgTable(
     closedBy: uuid("closed_by").references(() => users.id, { onDelete: "set null" }),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     resolution: text("resolution"),
+    // Foto scattata col telefono (in `task_photos`).
+    hasPhoto: boolean("has_photo").notNull().default(false),
   },
   (t) => [index("tasks_marina_status_idx").on(t.marinaId, t.status)],
+);
+
+// Foto della segnalazione, ridotta nel browser (JPEG o PNG, mai SVG); servita da /segnalazioni/[id]/foto.
+export const taskPhotos = pgTable("task_photos", {
+  taskId: uuid("task_id")
+    .primaryKey()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  marinaId: uuid("marina_id")
+    .notNull()
+    .references(() => marinas.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: createdAt(),
+});
+
+// Giro di controllo della banchina: l'operatore passa i posti uno per uno («a posto» o «problema»). Un solo giro aperto per porto.
+export const dockRounds = pgTable(
+  "dock_rounds",
+  {
+    id: id(),
+    marinaId: uuid("marina_id")
+      .notNull()
+      .references(() => marinas.id, { onDelete: "cascade" }),
+    startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
+    startedAt: createdAt(),
+    // Posti in servizio quando il giro è cominciato: i «non controllati» dello storico restano giusti.
+    berthCount: integer("berth_count").notNull().default(0),
+    finishedBy: uuid("finished_by").references(() => users.id, { onDelete: "set null" }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("dock_rounds_marina_idx").on(t.marinaId, t.startedAt),
+    uniqueIndex("dock_rounds_open_uq").on(t.marinaId).where(sql`${t.finishedAt} is null`),
+  ],
+);
+
+// Un posto controllato nel giro; con «problema» nasce una segnalazione (`taskId`).
+export const dockRoundChecks = pgTable(
+  "dock_round_checks",
+  {
+    id: id(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => dockRounds.id, { onDelete: "cascade" }),
+    marinaId: uuid("marina_id")
+      .notNull()
+      .references(() => marinas.id, { onDelete: "cascade" }),
+    berthId: uuid("berth_id")
+      .notNull()
+      .references(() => berths.id, { onDelete: "cascade" }),
+    result: roundCheckEnum("result").notNull(),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    checkedBy: uuid("checked_by").references(() => users.id, { onDelete: "set null" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("dock_round_checks_uq").on(t.roundId, t.berthId)],
 );
 
 // ───────────────────────── Registro delle operazioni ─────────────────────────

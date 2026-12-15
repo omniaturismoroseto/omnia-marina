@@ -2,20 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { eq } from "drizzle-orm";
-import { Phone } from "@/components/icons";
+import { Checklist, Phone, Plus } from "@/components/icons";
 import { MovementButtons } from "@/components/movement-buttons";
 import { page } from "@/components/page";
-import { PortWeatherCard } from "@/components/port-weather";
-import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
+import { PortWeatherLine } from "@/components/port-weather";
+import { ActionButton } from "@/components/form";
+import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { berths, marinas } from "@/db/schema";
 import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDate, formatDateLong, formatDateTime, formatTime, parseISO, todayRome } from "@/lib/dates";
 import { formatDimensions, formatMeters, formatMoney } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL, MOVEMENT_LABEL, TASK_KIND_LABEL, TASK_PRIORITY_LABEL } from "@/lib/labels";
-import { getDockRows, getOpenTasks, getRecentMovements, type DockRow } from "@/server/dock";
-import { NewTaskForm, TaskActions } from "./task-forms";
+import { getDockRows, getOpenTasks, getRecentMovements, getUndoableMovements, type DockRow } from "@/server/dock";
+import { undoMovementAction } from "@/server/dock-actions";
+import { UNDO_MINUTES } from "@/lib/movement-undo";
+import { DockSearch } from "./dock-search";
+import { TaskActions } from "./task-forms";
+import { openRound } from "@/server/dock-rounds";
 import { byBerthCode } from "@/server/berth-order";
+import { one, type SearchParams } from "@/lib/params";
 
 export const metadata: Metadata = { title: "Banchina" };
 
@@ -59,24 +65,53 @@ function BoatRow({ row, today, office, children }: { row: DockRow; today: string
   );
 }
 
-export default page(async function DockPage() {
+export default page(async function DockPage({ searchParams }: { searchParams: SearchParams }) {
   const ctx = await requireMarina();
   const today = todayRome();
   const office = OFFICE.includes(ctx.role);
   const startOfDay = new Date(parseISO(today).getTime() - 2 * 3_600_000);
 
-  const [rows, tasks, moves, berthList, [marina]] = await Promise.all([
+  const sp = await searchParams;
+  const [rows, tasks, moves, berthList, [marina], undoable, round] = await Promise.all([
     getDockRows(ctx.marinaId, today),
     getOpenTasks(ctx.marinaId),
     getRecentMovements(ctx.marinaId, startOfDay),
-    db.select({ id: berths.id, code: berths.code }).from(berths).where(eq(berths.marinaId, ctx.marinaId)).orderBy(...byBerthCode),
+    db
+      .select({ id: berths.id, code: berths.code, status: berths.status })
+      .from(berths)
+      .where(eq(berths.marinaId, ctx.marinaId))
+      .orderBy(...byBerthCode),
     db.select({ vhf: marinas.vhfChannel }).from(marinas).where(eq(marinas.id, ctx.marinaId)),
+    getUndoableMovements(ctx.marinaId),
+    openRound(db, ctx.marinaId),
   ]);
+  // Per la ricerca: solo i dati che servono nel browser (niente importi).
+  const searchRows = rows.map((r) => ({
+    contractId: r.contractId,
+    presence: r.presence,
+    endDate: r.endDate,
+    boatId: r.boatId,
+    boatName: r.boatName,
+    lengthCm: r.lengthCm,
+    beamCm: r.beamCm,
+    ownerName: r.ownerName,
+    ownerPhone: r.ownerPhone,
+    berthId: r.berthId,
+    berthCode: r.berthCode,
+  }));
+  const searchBerths = berthList.map((b) => ({ id: b.id, code: b.code, inService: b.status === "attivo" }));
 
   const arrivals = rows.filter((r) => r.presence === "atteso");
   const departures = rows.filter((r) => r.presence !== "atteso" && r.endDate <= today);
   const away = rows.filter((r) => r.presence === "fuori" && r.endDate > today);
   const inPort = rows.filter((r) => r.presence === "in_porto" && r.endDate > today);
+  // Filtro dell'elenco «In porto» per banchina o pontile (?struttura=).
+  const units = [...new Map(inPort.filter((r) => r.unitId).map((r) => [r.unitId!, r.unitName ?? "—"])).entries()].sort((x, y) =>
+    x[1].localeCompare(y[1], "it", { numeric: true }),
+  );
+  const unitParam = one(sp.struttura);
+  const unit = units.some(([id]) => id === unitParam) ? unitParam : null;
+  const inPortShown = unit ? inPort.filter((r) => r.unitId === unit) : inPort;
 
   const summary: [string, number, string][] = [
     ["Arrivi", arrivals.length, "#arrivi"],
@@ -90,6 +125,18 @@ export default page(async function DockPage() {
       <PageHeader
         help="banchina"
         title="Banchina"
+        actions={
+          <span className="flex flex-wrap gap-2">
+            <ButtonLink href="/banchina/segnalazione" variant="primary">
+              <Plus size={18} aria-hidden="true" />
+              Nuova segnalazione
+            </ButtonLink>
+            <ButtonLink href="/banchina/giro">
+              <Checklist size={18} aria-hidden="true" />
+              {round ? "Continua il giro" : "Giro di controllo"}
+            </ButtonLink>
+          </span>
+        }
         description={
           <>
             <span className="inline-block first-letter:uppercase">{formatDateLong(today)}</span>
@@ -98,7 +145,48 @@ export default page(async function DockPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {one(sp.segnalata) === "1" && (
+        <div className="mb-4">
+          <Notice tone="ok">Segnalazione registrata.</Notice>
+        </div>
+      )}
+
+      <div className="mb-4">
+        <DockSearch rows={searchRows} berths={searchBerths} today={today} />
+      </div>
+
+      {/* Appena registrati: «Annulla» per qualche minuto, se un tocco è finito sul pulsante sbagliato. */}
+      {undoable.length > 0 && (
+        <div className="mb-4 rounded-lg border border-sea/30 bg-sea-soft/60 p-3">
+          <p className="text-sm font-semibold text-ink">Appena registrati</p>
+          <p className="text-xs text-muted">Se hai sbagliato pulsante puoi annullare entro {UNDO_MINUTES} minuti.</p>
+          <ul className="mt-2 divide-y divide-sea/15">
+            {undoable.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-sm text-ink">
+                  <strong>{MOVEMENT_LABEL[m.kind]}</strong> · {m.boatName}
+                  {m.berthCode ? ` (${m.berthCode})` : ""}
+                  <span className="text-muted">
+                    {" "}
+                    · {m.recordedAt ? formatTime(m.recordedAt) : ""}
+                    {m.userName ? ` · ${m.userName}` : ""}
+                  </span>
+                </span>
+                <ActionButton
+                  action={undoMovementAction}
+                  fields={{ movementId: m.id }}
+                  size="sm"
+                  confirm={`Annullare «${MOVEMENT_LABEL[m.kind]}» di ${m.boatName}? La barca torna com'era prima.`}
+                >
+                  Annulla
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {summary.map(([label, value, href]) => (
           <a key={label} href={href} className="card block p-3 transition-colors hover:border-faint">
             <p className="text-[28px] leading-none font-semibold tabular-nums">{value}</p>
@@ -109,7 +197,7 @@ export default page(async function DockPage() {
 
       <div className="mb-6">
         <Suspense fallback={null}>
-          <PortWeatherCard marinaId={ctx.marinaId} role={ctx.role} />
+          <PortWeatherLine marinaId={ctx.marinaId} role={ctx.role} />
         </Suspense>
       </div>
 
@@ -162,17 +250,36 @@ export default page(async function DockPage() {
           </div>
         </Card>
 
-        <details className="card group">
-          <summary className="flex cursor-pointer items-center justify-between px-4 py-3 text-[15px] font-semibold text-ink">
-            In porto ({inPort.length})<span className="text-sm font-normal text-muted group-open:hidden">Mostra</span>
-            <span className="hidden text-sm font-normal text-muted group-open:inline">Nascondi</span>
-          </summary>
-          <ul className="border-t border-line-soft">
-            {inPort.map((r) => (
-              <BoatRow key={r.contractId} row={r} today={today} office={office} />
-            ))}
-          </ul>
-        </details>
+        <Card title={`In porto (${inPort.length})`} flush>
+          <div id="in-porto" className="scroll-mt-20">
+            {units.length > 1 && (
+              <nav className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-3" aria-label="Banchina o pontile">
+                {[[null, `Tutti (${inPort.length})`] as const, ...units.map(([id, name]) => [id, `${name} (${inPort.filter((r) => r.unitId === id).length})`] as const)].map(
+                  ([id, label]) => (
+                    <Link
+                      key={id ?? "tutti"}
+                      href={`/banchina${id ? `?struttura=${id}` : ""}#in-porto`}
+                      scroll={false}
+                      aria-current={unit === id ? "page" : undefined}
+                      className={`rounded-full border px-3 py-1.5 text-sm ${unit === id ? "border-deep bg-deep text-white" : "border-line text-ink"}`}
+                    >
+                      {label}
+                    </Link>
+                  ),
+                )}
+              </nav>
+            )}
+            {inPortShown.length === 0 ? (
+              <EmptyState title="Nessuna barca in porto" />
+            ) : (
+              <ul>
+                {inPortShown.map((r) => (
+                  <BoatRow key={r.contractId} row={r} today={today} office={office} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
 
         <Card title={`Segnalazioni aperte (${tasks.length})`}>
           <div id="segnalazioni" className="scroll-mt-20">
@@ -191,6 +298,12 @@ export default page(async function DockPage() {
                     </div>
                     <p className="mt-1.5 font-medium text-ink">{t.title}</p>
                     {t.description && <p className="mt-0.5 text-sm text-muted">{t.description}</p>}
+                    {t.hasPhoto && (
+                      <a href={`/segnalazioni/${t.id}/foto`} target="_blank" rel="noreferrer" className="mt-2 inline-block">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- foto della segnalazione servita dall'app */}
+                        <img src={`/segnalazioni/${t.id}/foto`} alt={`Foto: ${t.title}`} className="h-24 w-32 rounded-md border border-line object-cover" loading="lazy" />
+                      </a>
+                    )}
                     <p className="mt-1 text-xs text-faint">
                       {t.createdByName ?? "—"} · {formatDateTime(t.createdAt)}
                     </p>
@@ -199,12 +312,10 @@ export default page(async function DockPage() {
                 ))}
               </ul>
             )}
-            <details className={tasks.length === 0 ? "mt-3" : ""}>
-              <summary className="link cursor-pointer text-sm">Nuova segnalazione</summary>
-              <div className="mt-3">
-                <NewTaskForm berths={berthList} />
-              </div>
-            </details>
+            <ButtonLink href="/banchina/segnalazione" variant="primary" size="lg" className={tasks.length === 0 ? "mt-3" : ""}>
+              <Plus size={20} aria-hidden="true" />
+              Nuova segnalazione
+            </ButtonLink>
           </div>
         </Card>
 

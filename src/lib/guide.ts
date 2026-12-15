@@ -80,23 +80,43 @@ export const GUIDE: GuideSection[] = [
     title: "Banchina",
     icon: "dock",
     roles: ALL,
-    purpose: "La pagina per il telefono di chi lavora in banchina: arrivi, uscite, partenze e segnalazioni del giorno.",
+    purpose: "La pagina per il telefono dell'operatore di banchina: arrivi, uscite, partenze e segnalazioni del giorno.",
     steps: [
+      {
+        title: "Cerca un posto o una barca",
+        items: [
+          "In cima c'è «Cerca posto o barca»: scrivi il codice del posto (per esempio «C7») o il nome della barca o del proprietario. Compaiono subito la barca, il telefono e i pulsanti per arrivo, uscita e partenza; un posto senza barca dice se oggi è libero.",
+          "Sotto, le allerte stanno in una riga: «Nessuna allerta meteo o mare per il porto», oppure il riquadro rosso con l'avviso. «Apri le allerte» porta ai bollettini.",
+        ],
+      },
       {
         title: "Arrivi e partenze",
         items: [
           "Quando arriva una barca attesa, tocca «Registra arrivo».",
           "Se esce per una giornata in mare, tocca «Uscita in mare»; al ritorno «Registra rientro». Il posto resta suo.",
-          "L'ultimo giorno del contratto tocca «Registra partenza»: il contratto si chiude e il posto torna libero.",
+          "L'ultimo giorno del contratto tocca «Registra partenza»: chiede conferma, poi il contratto si chiude e il posto torna libero. Sotto ogni pulsante una riga dice cosa succede («poi torna al suo posto», «lascia il posto, contratto chiuso»).",
           "Se la barca va via per sempre prima della scadenza usa «Partenza anticipata» (chiede conferma).",
+          "Toccato il pulsante sbagliato? In cima alla pagina «Appena registrati» mostra i movimenti degli ultimi 15 minuti con «Annulla»: la barca torna com'era (una partenza riapre il contratto, se nel frattempo il posto non è stato dato ad altri). Si annulla solo l'ultimo movimento di ogni barca; dopo 15 minuti serve l'ufficio.",
         ],
       },
       {
         title: "Segnalazioni",
         items: [
-          "«Nuova segnalazione»: scegli posto barca, tipo (manutenzione, servizio richiesto…) e priorità, e scrivi cosa succede.",
+          "«Nuova segnalazione», in alto nella pagina (o «Segnala un problema» sotto un risultato della ricerca, già sul posto giusto): scegli posto barca, tipo (manutenzione, servizio richiesto…) e priorità, scrivi cosa succede e, se serve, «Aggiungi una foto» scattandola col telefono. Nell'elenco la foto si apre toccandola.",
           "Quando è risolta, «Chiudi segnalazione», con una nota facoltativa su com'è andata.",
         ],
+      },
+      {
+        title: "Giro di controllo",
+        items: [
+          "«Giro di controllo» in alto: «Inizia il giro» elenca tutti i posti in servizio, con la barca che c'è. Per ognuno tocca «A posto» oppure «Problema»: scrivi cosa non va, aggiungi una foto se serve, e nasce una segnalazione sul posto.",
+          "In alto vedi quanti posti hai controllato; puoi mostrare solo una banchina o un pontile e «Solo da controllare». Il giro resta aperto anche se chiudi l'app (il pulsante diventa «Continua il giro»), e un collega può continuarlo. Dopo 12 ore senza «Termina il giro» si chiude da solo: il giorno dopo si comincia da capo.",
+          "Alla fine «Termina il giro»: il riepilogo dice quanti posti erano a posto, quanti problemi e quanti non controllati. Sotto, gli ultimi giri fatti.",
+        ],
+      },
+      {
+        title: "Barche in porto",
+        items: ["L'elenco «In porto» è aperto: sopra ci sono le banchine e i pontili, toccane uno per vedere solo le sue barche."],
       },
     ],
     tips: [
@@ -115,6 +135,7 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Come si usa",
         items: [
+          "Per l'operatore di banchina la mappa si apre subito sui posti; vista (schema o foto), legenda e «Vedi un altro giorno» stanno sotto la mappa.",
           "Tocca un posto per vedere barca, proprietario, telefono, contratto e prossime assegnazioni: sul computer il riquadro si apre sopra la mappa, a destra (si chiude con la X); sul telefono sotto la mappa.",
           "Per l'ufficio il riquadro si apre con la foto della barca (o la sagoma del suo tipo, se la foto manca), il proprietario con il pulsante verde per chiamarlo e il contratto con una barra che mostra quanto manca alla partenza. Per la banchina in alto c'è una fascia colorata con lo stato del posto, poi righe grandi da toccare col telefono e i pulsanti di arrivo e partenza.",
           "«Aggiungi foto», sull'immagine o sotto il nome della barca, carica la foto o la scatta col telefono: resta nella scheda della barca e si vede ogni volta che si apre il posto.",

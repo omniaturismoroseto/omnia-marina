@@ -1,11 +1,11 @@
 // Test delle regole del porto contro un database PostgreSQL reale (omnia_marina_test).
 // Se il database di test non è raggiungibile i test vengono saltati.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { db } from "@/db";
-import { berthCategories, berths, boats, charges, contractItems, contractReplacedNumbers, contracts, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
+import { berthCategories, berths, boats, charges, contractItems, contractReplacedNumbers, contracts, dockRoundChecks, dockRounds, taskPhotos, tasks, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
 import { addDays, todayRome } from "@/lib/dates";
 import { deletePayment, importLedger, registerPayment, undoLedgerImport } from "@/server/accounting";
 import {
@@ -16,6 +16,7 @@ import {
   createContract,
   deleteDraftContract,
   recordMovement,
+  undoMovement,
   removeContractItem,
   revertToDraft,
   updateActiveContract,
@@ -24,6 +25,8 @@ import {
 } from "@/server/contracts";
 import { DomainError, toFormState } from "@/server/errors";
 import { setOwnerFormer } from "@/server/owners";
+import { checkBerth, createTaskRecord, finishRound, openRound, startRound } from "@/server/dock-rounds";
+import { photoFromForm } from "@/server/task-photos";
 import { importOwners, undoOwnerImport } from "@/server/owner-import";
 import { ownerKey, type ImportBoat, type ImportOwner, type ImportRow } from "@/lib/owner-import";
 import { CONTRACT_APPROVAL_TEMPLATE, CONTRACT_TERMS_TEMPLATE } from "@/lib/contract-texts";
@@ -301,6 +304,57 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     expect(after.occupiedUntil).toBe(addDays(today, 1));
     expect(await db.select().from(movements).where(eq(movements.contractId, c.id))).toHaveLength(4);
     await expect(create(a, { boatId: a.otherBoatId, startDate: addDays(today, 1), endDate: addDays(today, 2) })).resolves.toBeTruthy();
+  });
+
+  it("«Annulla» un movimento appena registrato: torna tutto com'era, solo l'ultimo e solo per pochi minuti", async () => {
+    const [pier] = await db.select({ id: piers.id }).from(piers).where(eq(piers.marinaId, a.marinaId)).limit(1);
+    const [cat] = await db.select({ id: berthCategories.id }).from(berthCategories).where(eq(berthCategories.marinaId, a.marinaId)).limit(1);
+    const [berth] = await db
+      .insert(berths)
+      .values({ marinaId: a.marinaId, pierId: pier.id, categoryId: cat.id, code: "U01", lengthCm: 1200, beamCm: 400 })
+      .returning({ id: berths.id });
+    const c = await create(a, {
+      boatId: a.otherBoatId,
+      berthId: berth.id,
+      type: "mensile",
+      startDate: addDays(today, -2),
+      endDate: addDays(today, 10),
+      instalments: { count: 1, firstDueDate: today, everyMonths: 1 },
+    });
+    const [before] = await db.select().from(contracts).where(eq(contracts.id, c.id));
+    const move = (kind: "arrivo" | "uscita" | "rientro" | "partenza") => db.transaction((tx) => recordMovement(tx, actor(a), c.id, kind));
+    const last = async () => (await db.select().from(movements).where(eq(movements.contractId, c.id)).orderBy(desc(movements.recordedAt)).limit(1))[0];
+    const undo = (id: string, at?: Date) => db.transaction((tx) => undoMovement(tx, actor(a), id, at));
+    const state = async () => (await db.select().from(contracts).where(eq(contracts.id, c.id)))[0];
+
+    // Arrivo annullato: di nuovo attesa.
+    await move("arrivo");
+    await undo((await last()).id);
+    expect(await state()).toMatchObject({ status: "attivo", presence: "atteso", checkedInAt: null });
+    expect(await db.select().from(movements).where(eq(movements.contractId, c.id))).toHaveLength(0);
+
+    // Solo l'ultimo movimento; un altro porto non lo vede; dopo i minuti concessi no.
+    await move("arrivo");
+    const arrival = await last();
+    await move("uscita");
+    await expect(undo(arrival.id)).rejects.toThrow(/un altro/);
+    const exit = await last();
+    await expect(db.transaction((tx) => undoMovement(tx, actor(b), exit.id))).rejects.toThrow(/non trovato/);
+    await expect(undo(exit.id, new Date(Date.now() + 16 * 60_000))).rejects.toThrow(/15 minuti/);
+    await undo(exit.id);
+    expect((await state()).presence).toBe("in_porto");
+
+    // Partenza anticipata annullata: contratto riaperto con la sua scadenza.
+    await move("partenza");
+    expect(await state()).toMatchObject({ status: "concluso", endDate: today });
+    await undo((await last()).id);
+    expect(await state()).toMatchObject({ status: "attivo", presence: "in_porto", checkedOutAt: null, endDate: before.endDate, occupiedUntil: before.occupiedUntil });
+
+    // Se nel frattempo il posto è stato riassegnato, la partenza resta.
+    await move("partenza");
+    const departure = await last();
+    await create(a, { boatId: a.boatId, berthId: berth.id, startDate: addDays(today, 2), endDate: addDays(today, 4) });
+    await expect(undo(departure.id)).rejects.toThrow(/già stato assegnato/);
   });
 
   it("l'arrivo di un contratto già cominciato si registra nel giorno scelto, tra l'inizio e oggi", async () => {
@@ -603,6 +657,73 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     const kept = await create(a, { startDate: "2042-05-01", endDate: "2042-05-02", status: "bozza" });
     await db.insert(contractReplacedNumbers).values({ marinaId: a.marinaId, contractId: kept.id, year: 2042, seq: 90, number: "2042/0090" });
     await expect(db.transaction((tx) => deleteDraftContract(tx, actor(a), kept.id))).rejects.toThrow(/annullala/);
+  });
+
+  it("segnalazione con foto e giro di controllo: «a posto», «problema» con segnalazione, solo nel proprio porto", async () => {
+    // Foto: intestazione PNG minima (bastano larghezza e altezza per riconoscerla).
+    const png = new Uint8Array(33);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(png.buffer).setUint32(16, 800);
+    new DataView(png.buffer).setUint32(20, 600);
+    const form = new FormData();
+    form.set("photo", new File([png], "foto.png", { type: "image/png" }));
+    const photo = await photoFromForm(form);
+    expect(photo.ok && photo.photo?.info.mime).toBe("image/png");
+    const svg = new FormData();
+    svg.set("photo", new File(["<svg/>"], "x.svg", { type: "image/svg+xml" }));
+    expect((await photoFromForm(svg)).ok).toBe(false);
+    expect(await photoFromForm(new FormData())).toEqual({ ok: true, photo: null });
+
+    const input = { title: "Colonnina spenta", kind: "manutenzione" as const, priority: "alta" as const, berthId: a.berthId, boatId: null, description: null };
+    const taskId = await db.transaction((tx) => createTaskRecord(tx, actor(a), input, photo.ok ? photo.photo : null));
+    expect((await db.select().from(tasks).where(eq(tasks.id, taskId)))[0].hasPhoto).toBe(true);
+    expect(await db.select({ id: taskPhotos.taskId }).from(taskPhotos).where(eq(taskPhotos.taskId, taskId))).toHaveLength(1);
+    // Il posto di un altro porto non si può indicare.
+    await expect(db.transaction((tx) => createTaskRecord(tx, actor(b), input))).rejects.toThrow(/Posto barca non trovato/);
+
+    // Un solo giro aperto: ricominciare riprende lo stesso.
+    const round = await db.transaction((tx) => startRound(tx, actor(a)));
+    expect(await db.transaction((tx) => startRound(tx, actor(a)))).toBe(round);
+    await db.transaction((tx) => checkBerth(tx, actor(a), round, a.berthId, "ok"));
+    const problem = await db.transaction((tx) =>
+      checkBerth(tx, actor(a), round, a.smallBerthId, "problema", { title: "Cima consumata", description: null, boatId: null, photo: null }),
+    );
+    expect(problem.taskId).toBeTruthy();
+    const [created] = await db.select().from(tasks).where(eq(tasks.id, problem.taskId!));
+    expect(created).toMatchObject({ berthId: a.smallBerthId, status: "aperta", title: "Cima consumata" });
+    // Ricontrollare cambia l'esito, la segnalazione resta legata.
+    await db.transaction((tx) => checkBerth(tx, actor(a), round, a.smallBerthId, "ok"));
+    const rows = await db.select().from(dockRoundChecks).where(eq(dockRoundChecks.roundId, round));
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.berthId === a.smallBerthId)).toMatchObject({ result: "ok", taskId: problem.taskId });
+    // «Problema» senza descrizione no; un altro porto non vede il giro.
+    await expect(db.transaction((tx) => checkBerth(tx, actor(a), round, a.berthId, "problema", { title: "", description: null, boatId: null, photo: null }))).rejects.toThrow(/cosa non va/);
+    await expect(db.transaction((tx) => checkBerth(tx, actor(b), round, b.berthId, "ok"))).rejects.toThrow(/Giro non trovato/);
+
+    // Terminato, non si segna più niente; il prossimo è un giro nuovo.
+    await db.transaction((tx) => finishRound(tx, actor(a), round));
+    await expect(db.transaction((tx) => checkBerth(tx, actor(a), round, a.berthId, "ok"))).rejects.toThrow(/già terminato/);
+    const next = await db.transaction((tx) => startRound(tx, actor(a)));
+    expect(next).not.toBe(round);
+    // Il giro ricorda quanti posti c'erano all'inizio.
+    const [{ active }] = await db
+      .select({ active: sql<number>`count(*)::int` })
+      .from(berths)
+      .where(and(eq(berths.marinaId, a.marinaId), eq(berths.status, "attivo")));
+    expect((await db.select().from(dockRounds).where(eq(dockRounds.id, next)))[0].berthCount).toBe(active);
+
+    // Un giro lasciato aperto per più di 12 ore è scaduto: non si segna più e il prossimo è nuovo.
+    await db.transaction((tx) => checkBerth(tx, actor(a), next, a.berthId, "ok"));
+    const longAgo = new Date(Date.now() - 13 * 3_600_000);
+    await db.update(dockRounds).set({ startedAt: longAgo }).where(eq(dockRounds.id, next));
+    await db.update(dockRoundChecks).set({ checkedAt: new Date(longAgo.getTime() + 3_600_000) }).where(eq(dockRoundChecks.roundId, next));
+    expect(await openRound(db, a.marinaId)).toBeNull();
+    await expect(db.transaction((tx) => checkBerth(tx, actor(a), next, a.berthId, "ok"))).rejects.toThrow(/più di 12 ore/);
+    const fresh = await db.transaction((tx) => startRound(tx, actor(a)));
+    expect(fresh).not.toBe(next);
+    const [closed] = await db.select().from(dockRounds).where(eq(dockRounds.id, next));
+    // Chiuso all'ora dell'ultimo controllo.
+    expect(closed.finishedAt?.getTime()).toBe(longAgo.getTime() + 3_600_000);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {

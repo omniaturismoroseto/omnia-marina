@@ -1,12 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { createTask, setTaskStatus } from "@/server/dock-actions";
+import { TaskPhotoField } from "./task-photo-field";
 
-export function NewTaskForm({ berths }: { berths: { id: string; code: string }[] }) {
+/** Nuova segnalazione, con foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé); altrimenti il modulo si svuota. */
+export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: string; code: string }[]; berthId?: string | null; doneHref?: string }) {
+  const router = useRouter();
+  const [sent, setSent] = useState(0);
   return (
-    <Form action={createTask} resetOnSuccess className="space-y-3">
+    <Form
+      action={createTask}
+      resetOnSuccess
+      onSuccess={() => {
+        setSent((n) => n + 1);
+        if (doneHref) router.push(doneHref);
+      }}
+      className="space-y-3"
+    >
       <Field name="title" label="Cosa succede" placeholder="Es. colonnina senza corrente" required />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SelectField
@@ -30,11 +43,18 @@ export function NewTaskForm({ berths }: { berths: { id: string; code: string }[]
             { value: "alta", label: "Urgente" },
           ]}
         />
-        <SelectField name="berthId" label="Posto barca" placeholder="Nessuno" options={berths.map((b) => ({ value: b.id, label: b.code }))} />
+        <SelectField
+          name="berthId"
+          label="Posto barca"
+          placeholder="Nessuno"
+          defaultValue={berthId ?? ""}
+          options={berths.map((b) => ({ value: b.id, label: b.code }))}
+        />
       </div>
       <TextareaField name="description" label="Dettagli" rows={2} />
+      <TaskPhotoField resetKey={sent} />
       <FormMessage />
-      <Submit>Registra segnalazione</Submit>
+      <Submit size="lg">Registra segnalazione</Submit>
     </Form>
   );
 }

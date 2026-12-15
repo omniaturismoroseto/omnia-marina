@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { berths, boats, charges, contracts, movements, owners, payments, tasks, users } from "@/db/schema";
+import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
 import { byBerthCode } from "@/server/berth-order";
+import { UNDO_MINUTES } from "@/lib/movement-undo";
 
 // Incassato per addebito, da unire alle query sugli addebiti.
 export const paidByCharge = db
@@ -30,6 +31,8 @@ export interface DockRow {
   ownerPhone: string | null;
   berthCode: string | null;
   berthId: string | null;
+  unitId: string | null;
+  unitName: string | null;
   dueCents: number;
 }
 
@@ -65,12 +68,17 @@ export async function getDockRows(marinaId: string, today: string): Promise<Dock
       ownerPhone: owners.phone,
       berthCode: berths.code,
       berthId: berths.id,
+      // Banchina o pontile del posto (o, senza strutture, la darsena): per il filtro dell'elenco «In porto».
+      unitId: sql<string | null>`coalesce(${pierSections.id}, ${piers.id})`,
+      unitName: sql<string | null>`coalesce(${pierSections.label}, ${piers.name})`,
       dueCents: sql<number>`coalesce(${due.due}, 0)::int`,
     })
     .from(contracts)
     .innerJoin(boats, eq(boats.id, contracts.boatId))
     .innerJoin(owners, eq(owners.id, contracts.ownerId))
     .leftJoin(berths, eq(berths.id, contracts.berthId))
+    .leftJoin(pierSections, eq(pierSections.id, berths.sectionId))
+    .leftJoin(piers, eq(piers.id, berths.pierId))
     .leftJoin(due, eq(due.contractId, contracts.id))
     .where(
       and(
@@ -90,6 +98,7 @@ export async function getOpenTasks(marinaId: string) {
       priority: tasks.priority,
       status: tasks.status,
       title: tasks.title,
+      hasPhoto: tasks.hasPhoto,
       description: tasks.description,
       createdAt: tasks.createdAt,
       berthCode: berths.code,
@@ -123,4 +132,34 @@ export async function getRecentMovements(marinaId: string, since: Date, limit = 
     .where(and(eq(movements.marinaId, marinaId), gte(movements.at, since)))
     .orderBy(desc(movements.at))
     .limit(limit);
+}
+
+/**
+ * Movimenti ancora annullabili (registrati negli ultimi `UNDO_MINUTES` minuti), uno per contratto: l'ultimo. In cima alla pagina
+ * Banchina con «Annulla».
+ */
+export async function getUndoableMovements(marinaId: string, now = new Date()) {
+  const since = new Date(now.getTime() - UNDO_MINUTES * 60_000);
+  const rows = await db
+    .select({
+      id: movements.id,
+      kind: movements.kind,
+      contractId: movements.contractId,
+      recordedAt: movements.recordedAt,
+      boatName: boats.name,
+      berthCode: berths.code,
+      userName: users.name,
+    })
+    .from(movements)
+    .innerJoin(boats, eq(boats.id, movements.boatId))
+    .leftJoin(berths, eq(berths.id, movements.berthId))
+    .leftJoin(users, and(eq(users.id, movements.userId), visibleUser()))
+    .where(and(eq(movements.marinaId, marinaId), gte(movements.recordedAt, since), isNotNull(movements.prevPresence)))
+    .orderBy(desc(movements.recordedAt));
+  const seen = new Set<string | null>();
+  return rows.filter((r) => {
+    if (seen.has(r.contractId)) return false;
+    seen.add(r.contractId);
+    return true;
+  });
 }

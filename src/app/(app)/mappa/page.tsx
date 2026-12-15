@@ -146,6 +146,8 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
   const allBerths = board.flatMap((p) => p.berths);
   const selected = allBerths.find((b) => b.id === selectedId) ?? null;
   const office = OFFICE.includes(ctx.role);
+  // L'operatore di banchina apre la mappa per toccare un posto: la mappa viene subito, vista, legenda e data stanno sotto.
+  const dock = ctx.role === "banchina";
 
   // La pianta dal vero è disponibile quando ci sono foto, scala e almeno un posto disposto.
   const offPlan = allBerths.filter((b) => b.planX === null);
@@ -198,12 +200,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
   const hrefFor = (berthId: string) => `/mappa${qs({ data: date === today ? null : date, vista, posto: berthId })}${drawing ? "" : "#dettaglio"}`;
   const closeHref = `/mappa${qs({ data: date === today ? null : date, vista })}`;
 
-  return (
-    <>
-      <PageHeader help="mappa"
-        title="Mappa dei posti barca"
-        description={date === today ? `Situazione di oggi, ${formatDateLong(today)}.` : `Posti assegnati il ${formatDateLong(date)}.`}
-        actions={
+  const dateForm = (
           <form action="/mappa" className="flex items-center gap-2">
             {vista && <input type="hidden" name="vista" value={vista} />}
             <label htmlFor="data" className="text-sm text-muted">
@@ -219,7 +216,48 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
               </Link>
             )}
           </form>
-        }
+  );
+
+  const viewTabs = drawing ? (
+            
+            <div className="mb-4">
+              <FilterTabs
+                current={view}
+                items={[
+                  { value: "schema", label: "Schema", href: `/mappa${qs({ data: date === today ? null : date, posto: selectedId })}` },
+                  { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: date === today ? null : date, vista: "foto", posto: selectedId })}` },
+                ]}
+              />
+            </div>
+  ) : null;
+  const legend = (
+          <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Legenda">
+            {STATE_ORDER.filter((s) => counts[s] > 0 || s === "libero" || s === "occupato").map((s) => (
+              <li key={s} className="inline-flex items-center gap-1.5">
+                <span className={`inline-block size-3.5 rounded-sm border ${CELL[s]}`} aria-hidden="true" />
+                <span className="text-ink">{STATE_LABEL[s]}</span>
+                <span className="text-muted tabular-nums">{counts[s]}</span>
+              </li>
+            ))}
+          </ul>
+  );
+  // Sotto la mappa, per l'operatore di banchina: vista, legenda e un altro giorno (la mappa si apre sempre su oggi).
+  const dockBelow = dock ? (
+    <div className="mt-4 space-y-3">
+      {viewTabs}
+      {legend}
+      <details>
+        <summary className="link cursor-pointer text-sm">{date === today ? "Vedi un altro giorno" : "Cambia giorno"}</summary>
+        <div className="mt-2">{dateForm}</div>
+      </details>
+    </div>
+  ) : null;
+  return (
+    <>
+      <PageHeader help="mappa"
+        title="Mappa dei posti barca"
+        description={date === today ? `Situazione di oggi, ${formatDateLong(today)}.` : `Posti assegnati il ${formatDateLong(date)}.`}
+        actions={dock ? undefined : dateForm}
       />
 
       {counts.total === 0 ? (
@@ -232,27 +270,8 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         </div>
       ) : (
         <>
-          {drawing && (
-            <div className="mb-4">
-              <FilterTabs
-                current={view}
-                items={[
-                  { value: "schema", label: "Schema", href: `/mappa${qs({ data: date === today ? null : date, posto: selectedId })}` },
-                  { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: date === today ? null : date, vista: "foto", posto: selectedId })}` },
-                ]}
-              />
-            </div>
-          )}
-
-          <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Legenda">
-            {STATE_ORDER.filter((s) => counts[s] > 0 || s === "libero" || s === "occupato").map((s) => (
-              <li key={s} className="inline-flex items-center gap-1.5">
-                <span className={`inline-block size-3.5 rounded-sm border ${CELL[s]}`} aria-hidden="true" />
-                <span className="text-ink">{STATE_LABEL[s]}</span>
-                <span className="text-muted tabular-nums">{counts[s]}</span>
-              </li>
-            ))}
-          </ul>
+          {!dock && viewTabs}
+          {!dock && legend}
 
           {fullNames.length > 0 && (
             <p role="status" className="mb-4 rounded-md border border-[#c0392b]/40 bg-[#fbe9e7] px-3 py-2 text-sm text-[#8e2a1f]">
@@ -308,6 +327,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
                 )}
               </div>
               {!selected && <p className="mt-2 text-sm text-muted">Tocca un posto sulla mappa per vedere chi lo occupa e registrare arrivi e partenze.</p>}
+              {dockBelow}
               {parking.length > 0 && (
                 <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted" aria-label="Posti auto">
                   <span className="font-medium text-ink">Posti auto:</span>
@@ -371,6 +391,7 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
                   <div className="card p-4 text-sm text-muted">Tocca un posto sulla mappa per vedere chi lo occupa e registrare arrivi e partenze.</div>
                 )}
               </div>
+              {dockBelow}
             </div>
           )}
         </>
