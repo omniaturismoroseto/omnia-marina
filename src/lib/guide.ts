@@ -110,7 +110,7 @@ export const GUIDE: GuideSection[] = [
         title: "Giro di controllo",
         items: [
           "«Giro di controllo» in alto: «Inizia il giro» elenca tutti i posti in servizio, con la barca che c'è. Per ognuno tocca «A posto» oppure «Problema»: scrivi cosa non va, aggiungi una foto se serve, e nasce una segnalazione sul posto.",
-          "In alto vedi quanti posti hai controllato; puoi mostrare solo una banchina o un pontile e «Solo da controllare». Il giro resta aperto anche se chiudi l'app (il pulsante diventa «Continua il giro»), e un collega può continuarlo.",
+          "In alto vedi quanti posti hai controllato; puoi mostrare solo una banchina o un pontile e «Solo da controllare». Il giro resta aperto anche se chiudi l'app (il pulsante diventa «Continua il giro»), e un collega può continuarlo. Dopo 12 ore senza «Termina il giro» si chiude da solo: il giorno dopo si comincia da capo.",
           "Alla fine «Termina il giro»: il riepilogo dice quanti posti erano a posto, quanti problemi e quanti non controllati. Sotto, gli ultimi giri fatti.",
         ],
       },

@@ -15,6 +15,7 @@ CREATE TABLE "dock_rounds" (
 	"marina_id" uuid NOT NULL,
 	"started_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"berth_count" integer DEFAULT 0 NOT NULL,
 	"finished_by" uuid,
 	"finished_at" timestamp with time zone
 );

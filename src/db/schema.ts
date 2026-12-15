@@ -1025,6 +1025,8 @@ export const dockRounds = pgTable(
       .references(() => marinas.id, { onDelete: "cascade" }),
     startedBy: uuid("started_by").references(() => users.id, { onDelete: "set null" }),
     startedAt: createdAt(),
+    // Posti in servizio quando il giro è cominciato: i «non controllati» dello storico restano giusti.
+    berthCount: integer("berth_count").notNull().default(0),
     finishedBy: uuid("finished_by").references(() => users.id, { onDelete: "set null" }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },

@@ -34,23 +34,47 @@ export async function createTaskRecord(tx: Tx, actor: Actor, input: TaskInput, p
   return task.id;
 }
 
-/** Il giro aperto del porto, se c'è. */
+/** Dopo tante ore un giro non terminato si considera chiuso: il giorno dopo si comincia da capo. */
+export const ROUND_MAX_HOURS = 12;
+
+const stale = sql`${dockRounds.startedAt} < now() - make_interval(hours => ${ROUND_MAX_HOURS})`;
+const fresh = sql`${dockRounds.startedAt} >= now() - make_interval(hours => ${ROUND_MAX_HOURS})`;
+
+/** Giro finito: terminato o scaduto (per lo storico). */
+export const roundEnded = sql`(${dockRounds.finishedAt} is not null or ${stale})`;
+
+/** Il giro aperto del porto, se c'è e non è scaduto. */
 export async function openRound(tx: Tx | typeof db, marinaId: string) {
   const [round] = await tx
     .select()
     .from(dockRounds)
-    .where(and(eq(dockRounds.marinaId, marinaId), isNull(dockRounds.finishedAt)))
+    .where(and(eq(dockRounds.marinaId, marinaId), isNull(dockRounds.finishedAt), fresh))
     .limit(1);
   return round ?? null;
 }
 
+/** Chiude i giri scaduti: l'ora di fine è l'ultimo controllo (o l'inizio, se non ne ha). */
+export async function closeStaleRounds(tx: Tx, marinaId: string) {
+  await tx
+    .update(dockRounds)
+    .set({
+      finishedAt: sql`coalesce((select max(c.checked_at) from dock_round_checks c where c.round_id = "dock_rounds"."id"), "dock_rounds"."created_at")`,
+    })
+    .where(and(eq(dockRounds.marinaId, marinaId), isNull(dockRounds.finishedAt), stale));
+}
+
 /** Comincia un giro di controllo; se ce n'è già uno aperto (anche di un collega) si continua quello. */
 export async function startRound(tx: Tx, actor: Actor): Promise<string> {
+  await closeStaleRounds(tx, actor.marinaId);
   const current = await openRound(tx, actor.marinaId);
   if (current) return current.id;
+  const [{ n }] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(berths)
+    .where(and(eq(berths.marinaId, actor.marinaId), eq(berths.status, "attivo")));
   const [round] = await tx
     .insert(dockRounds)
-    .values({ marinaId: actor.marinaId, startedBy: actor.userId })
+    .values({ marinaId: actor.marinaId, startedBy: actor.userId, berthCount: n })
     .onConflictDoNothing()
     .returning({ id: dockRounds.id });
   if (round) return round.id;
@@ -68,6 +92,9 @@ async function roundOf(tx: Tx, actor: Actor, roundId: string) {
     .limit(1);
   if (!round) throw new DomainError("Giro non trovato.");
   if (round.finishedAt) throw new DomainError("Questo giro è già terminato.");
+  if (round.startedAt.getTime() < Date.now() - ROUND_MAX_HOURS * 3_600_000) {
+    throw new DomainError(`Questo giro è cominciato più di ${ROUND_MAX_HOURS} ore fa ed è chiuso. Comincia un giro nuovo.`);
+  }
   return round;
 }
 

@@ -1,5 +1,5 @@
 {
-  "id": "2acb9d17-26f3-4cab-b333-8e81b1f55ca7",
+  "id": "d094d5ad-c518-4438-84d5-0c81ce3392de",
   "prevId": "68663b2a-6123-403a-bc59-e85c8bb434d4",
   "version": "7",
   "dialect": "postgresql",
@@ -1899,6 +1899,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "berth_count": {
+          "name": "berth_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "finished_by": {
           "name": "finished_by",

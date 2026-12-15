@@ -5,7 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { db } from "@/db";
-import { berthCategories, berths, boats, charges, contractItems, contractReplacedNumbers, contracts, dockRoundChecks, taskPhotos, tasks, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
+import { berthCategories, berths, boats, charges, contractItems, contractReplacedNumbers, contracts, dockRoundChecks, dockRounds, taskPhotos, tasks, ledgerEntries, ledgerImports, marinas, movements, owners, parkingSpaces, piers, priceListExtras, priceLists, rates, users } from "@/db/schema";
 import { addDays, todayRome } from "@/lib/dates";
 import { deletePayment, importLedger, registerPayment, undoLedgerImport } from "@/server/accounting";
 import {
@@ -25,7 +25,7 @@ import {
 } from "@/server/contracts";
 import { DomainError, toFormState } from "@/server/errors";
 import { setOwnerFormer } from "@/server/owners";
-import { checkBerth, createTaskRecord, finishRound, startRound } from "@/server/dock-rounds";
+import { checkBerth, createTaskRecord, finishRound, openRound, startRound } from "@/server/dock-rounds";
 import { photoFromForm } from "@/server/task-photos";
 import { importOwners, undoOwnerImport } from "@/server/owner-import";
 import { ownerKey, type ImportBoat, type ImportOwner, type ImportRow } from "@/lib/owner-import";
@@ -703,7 +703,27 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     // Terminato, non si segna più niente; il prossimo è un giro nuovo.
     await db.transaction((tx) => finishRound(tx, actor(a), round));
     await expect(db.transaction((tx) => checkBerth(tx, actor(a), round, a.berthId, "ok"))).rejects.toThrow(/già terminato/);
-    expect(await db.transaction((tx) => startRound(tx, actor(a)))).not.toBe(round);
+    const next = await db.transaction((tx) => startRound(tx, actor(a)));
+    expect(next).not.toBe(round);
+    // Il giro ricorda quanti posti c'erano all'inizio.
+    const [{ active }] = await db
+      .select({ active: sql<number>`count(*)::int` })
+      .from(berths)
+      .where(and(eq(berths.marinaId, a.marinaId), eq(berths.status, "attivo")));
+    expect((await db.select().from(dockRounds).where(eq(dockRounds.id, next)))[0].berthCount).toBe(active);
+
+    // Un giro lasciato aperto per più di 12 ore è scaduto: non si segna più e il prossimo è nuovo.
+    await db.transaction((tx) => checkBerth(tx, actor(a), next, a.berthId, "ok"));
+    const longAgo = new Date(Date.now() - 13 * 3_600_000);
+    await db.update(dockRounds).set({ startedAt: longAgo }).where(eq(dockRounds.id, next));
+    await db.update(dockRoundChecks).set({ checkedAt: new Date(longAgo.getTime() + 3_600_000) }).where(eq(dockRoundChecks.roundId, next));
+    expect(await openRound(db, a.marinaId)).toBeNull();
+    await expect(db.transaction((tx) => checkBerth(tx, actor(a), next, a.berthId, "ok"))).rejects.toThrow(/più di 12 ore/);
+    const fresh = await db.transaction((tx) => startRound(tx, actor(a)));
+    expect(fresh).not.toBe(next);
+    const [closed] = await db.select().from(dockRounds).where(eq(dockRounds.id, next));
+    // Chiuso all'ora dell'ultimo controllo.
+    expect(closed.finishedAt?.getTime()).toBe(longAgo.getTime() + 3_600_000);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {

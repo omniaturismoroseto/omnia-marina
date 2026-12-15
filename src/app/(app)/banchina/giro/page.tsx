@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Checklist } from "@/components/icons";
 import { ActionButton } from "@/components/form";
 import { page } from "@/components/page";
@@ -14,7 +14,7 @@ import { one, uuidOrNull, type SearchParams } from "@/lib/params";
 import { byBerthCode } from "@/server/berth-order";
 import { getDockRows } from "@/server/dock";
 import { finishRoundAction, startRoundAction } from "@/server/dock-actions";
-import { openRound } from "@/server/dock-rounds";
+import { openRound, roundEnded } from "@/server/dock-rounds";
 import { RoundBerthRow, type RoundBerth } from "./round-forms";
 
 export const metadata: Metadata = { title: "Giro di controllo" };
@@ -54,7 +54,7 @@ export default page(async function RoundPage({ searchParams }: { searchParams: S
   const doneId = uuidOrNull(one(sp.fatto));
   const [done] = doneId
     ? await db
-        .select({ id: dockRounds.id, finishedAt: dockRounds.finishedAt })
+        .select({ id: dockRounds.id, finishedAt: dockRounds.finishedAt, berthCount: dockRounds.berthCount })
         .from(dockRounds)
         .where(and(eq(dockRounds.id, doneId), eq(dockRounds.marinaId, ctx.marinaId)))
         .limit(1)
@@ -66,13 +66,14 @@ export default page(async function RoundPage({ searchParams }: { searchParams: S
       id: dockRounds.id,
       startedAt: dockRounds.startedAt,
       finishedAt: dockRounds.finishedAt,
+      berthCount: dockRounds.berthCount,
       who: users.name,
       ok: sql<number>`(select count(*)::int from dock_round_checks c where c.round_id = "dock_rounds"."id" and c.result = 'ok')`,
       problems: sql<number>`(select count(*)::int from dock_round_checks c where c.round_id = "dock_rounds"."id" and c.result = 'problema')`,
     })
     .from(dockRounds)
     .leftJoin(users, and(eq(users.id, dockRounds.startedBy), visibleUser()))
-    .where(and(eq(dockRounds.marinaId, ctx.marinaId), isNotNull(dockRounds.finishedAt)))
+    .where(and(eq(dockRounds.marinaId, ctx.marinaId), roundEnded))
     .orderBy(desc(dockRounds.startedAt))
     .limit(5);
 
@@ -86,7 +87,7 @@ export default page(async function RoundPage({ searchParams }: { searchParams: S
               <span className="font-medium text-ink">{formatDateTime(h.startedAt)}</span>
               {h.who ? <span className="text-muted"> · {h.who}</span> : null}
               <span className="block text-muted">
-                {h.ok} a posto · {h.problems} {h.problems === 1 ? "problema" : "problemi"} · {Math.max(0, total - h.ok - h.problems)} non controllati
+                {h.ok} a posto · {h.problems} {h.problems === 1 ? "problema" : "problemi"} · {Math.max(0, h.berthCount - h.ok - h.problems)} non controllati
               </span>
             </li>
           ))}
@@ -102,7 +103,10 @@ export default page(async function RoundPage({ searchParams }: { searchParams: S
           <div className="mb-4">
             <Notice tone="ok">
               Giro terminato. A posto: <strong>{doneCounts.ok}</strong> · Problemi segnalati: <strong>{doneCounts.problems}</strong>
-              {total - doneCounts.ok - doneCounts.problems > 0 ? ` · Non controllati: ${total - doneCounts.ok - doneCounts.problems}` : ""}.
+              {done.berthCount - doneCounts.ok - doneCounts.problems > 0
+                ? ` · Non controllati: ${done.berthCount - doneCounts.ok - doneCounts.problems}`
+                : ""}
+              .
             </Notice>
           </div>
         )}
@@ -110,7 +114,7 @@ export default page(async function RoundPage({ searchParams }: { searchParams: S
           <div className="space-y-3">
             <p className="text-sm text-muted">
               Passa i posti uno per uno: per ognuno tocca «A posto» o «Problema». Con «Problema» scrivi cosa non va (e scatta una foto se
-              serve): nasce una segnalazione sul posto. Il giro resta aperto finché non lo termini, anche se chiudi l&apos;app.
+              serve): nasce una segnalazione sul posto. Il giro resta aperto finché non lo termini, anche se chiudi l&apos;app; dopo 12 ore si chiude da solo.
             </p>
             {total === 0 ? (
               <EmptyState title="Nessun posto in servizio" />
