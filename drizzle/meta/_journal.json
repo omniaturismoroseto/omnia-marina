@@ -281,6 +281,13 @@
       "when": 1797318751631,
       "tag": "0039_giro_e_foto_segnalazioni",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797353346105,
+      "tag": "0040_foto_messaggi",
+      "breakpoints": true
     }
   ]
 }

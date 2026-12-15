@@ -302,10 +302,25 @@ export const messages = pgTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     audience: text("audience").notNull(),
+    // Foto allegata (in `message_photos`).
+    hasPhoto: boolean("has_photo").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("messages_marina_created_idx").on(t.marinaId, t.createdAt)],
 );
+
+// Foto allegata a un messaggio, ridotta nel browser (JPEG o PNG, mai SVG); servita da /messaggi/[id]/foto.
+export const messagePhotos = pgTable("message_photos", {
+  messageId: uuid("message_id")
+    .primaryKey()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  marinaId: uuid("marina_id")
+    .notNull()
+    .references(() => marinas.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: createdAt(),
+});
 
 // Un destinatario per cliente: basta che una delle persone con accesso lo legga.
 export const messageRecipients = pgTable(

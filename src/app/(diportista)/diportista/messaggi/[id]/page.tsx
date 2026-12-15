@@ -34,6 +34,12 @@ export default page(async function OwnerMessagePage({ params }: { params: Promis
           {ctx.marinaName} · {formatDateTime(m.createdAt)}
         </p>
         <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-ink">{m.body}</p>
+        {m.hasPhoto && (
+          <a href={`/messaggi/${m.id}/foto`} target="_blank" rel="noreferrer" className="mt-4 block">
+            {/* eslint-disable-next-line @next/next/no-img-element -- foto del messaggio servita dall'app */}
+            <img src={`/messaggi/${m.id}/foto`} alt={`Foto: ${m.title}`} className="max-h-96 w-full rounded-md border border-line object-contain" />
+          </a>
+        )}
       </Card>
     </>
   );

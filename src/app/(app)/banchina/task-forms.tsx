@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
 import { createTask, setTaskStatus } from "@/server/dock-actions";
-import { TaskPhotoField } from "./task-photo-field";
+import { PhotoField } from "@/components/photo-field";
 
 /** Nuova segnalazione, con foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé); altrimenti il modulo si svuota. */
 export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: string; code: string }[]; berthId?: string | null; doneHref?: string }) {
@@ -52,7 +52,7 @@ export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: strin
         />
       </div>
       <TextareaField name="description" label="Dettagli" rows={2} />
-      <TaskPhotoField resetKey={sent} />
+      <PhotoField resetKey={sent} />
       <FormMessage />
       <Submit size="lg">Registra segnalazione</Submit>
     </Form>

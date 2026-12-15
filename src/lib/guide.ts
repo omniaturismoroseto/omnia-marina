@@ -274,6 +274,7 @@ export const GUIDE: GuideSection[] = [
           "L'operatore di banchina scrive a una darsena, a chi è in porto o a un cliente; a tutti scrivono direzione e ufficio.",
           "Tipo: «Informazione», «Lavori o disservizio» oppure «Urgente» (meteo, sicurezza). Gli urgenti restano in evidenza nell'app del cliente finché non li apre.",
           "Dalla scheda del cliente, riquadro «Accesso all'app» → «Scrivi un messaggio», il destinatario è già scelto.",
+          "«Aggiungi una foto» (facoltativa): dal telefono la scatti o la scegli dalla galleria, dal computer scegli un'immagine. Il cliente la vede sotto il testo del messaggio.",
         ],
       },
       {

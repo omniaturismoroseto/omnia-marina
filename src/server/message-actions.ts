@@ -10,6 +10,7 @@ import { EVERYONE, requireMarina, requireOwner } from "@/lib/context";
 import { f, parseForm, type FormState } from "@/lib/forms";
 import { toFormState } from "./errors";
 import { markRead, sendMessage, type Audience } from "./messages";
+import { photoFromForm } from "./task-photos";
 import { isPushEndpoint, removeSubscription, saveSubscription } from "./push";
 
 const messageSchema = z.object({
@@ -43,9 +44,12 @@ export async function sendMessageAction(_prev: FormState, formData: FormData): P
     audience = { type: d.audienceType };
   }
 
+  const photo = await photoFromForm(formData);
+  if (!photo.ok) return { message: photo.message };
+
   let sent: Awaited<ReturnType<typeof sendMessage>>;
   try {
-    sent = await sendMessage(ctx, { kind: d.kind, title: d.title, body: d.body, audience });
+    sent = await sendMessage(ctx, { kind: d.kind, title: d.title, body: d.body, audience, photo: photo.photo });
   } catch (error) {
     return toFormState(error);
   }

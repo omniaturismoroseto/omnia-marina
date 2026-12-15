@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Field, Form, FormMessage, SelectField, Submit, TextareaField } from "@/components/form";
+import { PhotoField } from "@/components/photo-field";
 import { sendMessageAction } from "@/server/message-actions";
 
 type Option = { value: string; label: string };
@@ -66,6 +67,7 @@ export function MessageForm({
       />
       <Field name="title" label="Titolo" defaultValue={defaults.title} maxLength={120} placeholder="Es. Acqua chiusa nella darsena B domani mattina" required />
       <TextareaField name="body" label="Messaggio" defaultValue={defaults.body} rows={6} maxLength={4000} required />
+      <PhotoField label="Foto del messaggio" />
       <FormMessage />
       <Submit>Invia</Submit>
     </Form>

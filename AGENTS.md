@@ -166,7 +166,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   lo annota), contatori e allerte in una riga (`PortWeatherLine`: senza avviso solo «nessuna allerta», niente richiami alle impostazioni).
   `MovementButtons`: la partenza chiede sempre conferma; nei pulsanti grandi una riga sotto dice cosa succede.
   Segnalazioni: «Nuova segnalazione» in alto (pagina `/banchina/segnalazione`, `?posto=`; dalla ricerca «Segnala un problema»), foto
-  facoltativa (`TaskPhotoField`: ridotta nel browser con `shrinkPhoto` di `src/lib/shrink-photo.ts`, inviata nel campo `photo`;
+  facoltativa (`PhotoField` in `src/components/photo-field.tsx`, usato anche nei messaggi: ridotta nel browser con `shrinkPhoto` di `src/lib/shrink-photo.ts`, inviata nel campo `photo`;
   `photoFromForm`/`saveTaskPhoto` in `src/server/task-photos.ts`, tabella `task_photos`, `tasks.has_photo`, servita da
   `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. «In porto» aperto con filtro a due livelli: darsena
   (`?darsena=`, `DockRow.darsenaId/darsenaName`) e poi sua banchina o pontile (`?struttura=`, `DockRow.sectionId/sectionName`). App installata: `background_color` bianco nel manifest (schermata di apertura). Giro di controllo (`/banchina/giro`, `dock_rounds` +
@@ -249,7 +249,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Il diportista vede la foto delle sue barche (`/barche/[id]/foto` filtra per `ownerId`), non la carica.
   Dati del diportista in `src/server/owner-area.ts` (contratti attivi e conclusi, barche, addebiti, scadenze); il contratto
   stampato è un componente unico (`src/components/contract-document.tsx`) per ufficio e diportista.
-- Messaggi ai diportisti (`/messaggi`, `src/server/messages.ts`): destinatari fissati all'invio in `message_recipients`
+- Messaggi ai diportisti (`/messaggi`, `src/server/messages.ts`): destinatari fissati all'invio in `message_recipients`;
+  foto facoltativa (`PhotoField`, `photoFromForm`) in `message_photos` (`messages.has_photo`), servita da `/messaggi/[id]/foto` al personale
+  del porto e ai soli clienti destinatari
   (un cliente = letto se una sua persona lo apre); la banchina non scrive a «tutti» né per tipo di contratto (`canSendTo`).
   Notifiche web push in `src/server/push.ts` (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, service worker `public/sw.js`):
   senza chiavi sono spente. Il diportista segna letto aprendo il messaggio (`MarkRead`, mai durante il precaricamento).

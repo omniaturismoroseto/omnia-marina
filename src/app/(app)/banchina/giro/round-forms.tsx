@@ -6,7 +6,7 @@ import { Check, TriangleAlert } from "@/components/icons";
 import { ActionButton, Field, Form, FormMessage, Submit, TextareaField } from "@/components/form";
 import { Badge } from "@/components/ui";
 import { checkBerthAction } from "@/server/dock-actions";
-import { TaskPhotoField } from "../task-photo-field";
+import { PhotoField } from "@/components/photo-field";
 
 export type RoundBerth = {
   id: string;
@@ -75,7 +75,7 @@ export function RoundBerthRow({ roundId, berth }: { roundId: string; berth: Roun
           {berth.boatId && <input type="hidden" name="boatId" value={berth.boatId} />}
           <Field name="title" label="Cosa non va" placeholder="Es. cima consumata, parabordo mancante" required />
           <TextareaField name="description" label="Dettagli (facoltativo)" rows={2} />
-          <TaskPhotoField />
+          <PhotoField />
           <FormMessage />
           <div className="flex flex-wrap gap-2">
             <Submit size="lg">Segnala il problema</Submit>

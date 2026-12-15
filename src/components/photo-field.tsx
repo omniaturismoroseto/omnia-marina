@@ -5,10 +5,10 @@ import { Camera, Trash2 } from "@/components/icons";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 
 /**
- * Foto facoltativa di una segnalazione: sul telefono si scatta o si sceglie dalla galleria, si riduce nel browser e parte con il
- * modulo nel campo «photo». `resetKey` cambia dopo l'invio per svuotarla.
+ * Foto facoltativa di un modulo (segnalazioni, messaggi ai diportisti): sul telefono si scatta o si sceglie dalla galleria, si riduce
+ * nel browser e parte con il modulo nel campo «photo». `resetKey` cambia dopo l'invio per svuotarla.
  */
-export function TaskPhotoField({ resetKey = 0 }: { resetKey?: number }) {
+export function PhotoField({ resetKey = 0, label = "Foto della segnalazione" }: { resetKey?: number; label?: string }) {
   const picker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function TaskPhotoField({ resetKey = 0 }: { resetKey?: number }) {
     setError(null);
     try {
       const blob = await shrinkPhoto(file);
-      const ready = new File([blob], "segnalazione.jpg", { type: "image/jpeg" });
+      const ready = new File([blob], "foto.jpg", { type: "image/jpeg" });
       const transfer = new DataTransfer();
       transfer.items.add(ready);
       if (field.current) field.current.files = transfer.files;
@@ -59,13 +59,13 @@ export function TaskPhotoField({ resetKey = 0 }: { resetKey?: number }) {
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="sr-only"
-        aria-label="Foto della segnalazione"
+        aria-label={label}
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
       {preview ? (
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- anteprima locale, non un'immagine del sito */}
-          <img src={preview} alt="Foto della segnalazione" className="h-20 w-28 rounded-md border border-line object-cover" />
+          <img src={preview} alt={label} className="h-20 w-28 rounded-md border border-line object-cover" />
           <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>
             <Trash2 size={16} aria-hidden="true" />
             Togli la foto
