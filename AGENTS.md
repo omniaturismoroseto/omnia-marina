@@ -174,6 +174,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   dopo `ROUND_MAX_HOURS` = 12 il giro è scaduto: `openRound` lo ignora, `startRound` lo chiude con `closeStaleRounds` all'ora dell'ultimo controllo): `startRound` (riprende quello aperto), `checkBerth`
   («ok» / «problema» = nuova segnalazione sul posto e sulla barca presente), `finishRound`; filtri per struttura e «Solo da controllare».
   Mappa per l'operatore di banchina (`dock` in `mappa/page.tsx`): il giorno in alto (`dateForm` nell'intestazione), sotto la mappa vista e legenda. L'operatore non vede pendenze economiche («Da incassare» e valore dichiarato solo per `OFFICE`).
+- Viste della Mappa (tutti i ruoli, `?vista=mappa|foto|pontili|riquadri`, l'ultima ricordata nel cookie `mappa_vista`, `RememberView` +
+  `pickMapView` in `src/lib/darsena-layout.ts`): «Pontili» e «Riquadri» sono per darsena (`?darsena=`, chip in alto) e stanno in
+  `src/app/(app)/mappa/darsena-views.tsx` (`PiersView`: ogni struttura una barra dritta, `darsenaStructures` + `chunkStructure` a 8 posti
+  per riga, barche con `BoatMark`/`boatIcon` alla misura, una struttura con posti su un lato solo è una banchina; `TilesView`: riquadri
+  con codice, barca e nome). Il riquadro del posto si apre a destra (sotto sul telefono), come nella griglia senza pianta.
 - Riquadro del posto sulla mappa (`src/app/(app)/mappa/berth-panel.tsx`): ufficio e direzione vedono la scheda con foto della barca,
   proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi. Calcoli puri in
   `src/lib/berth-panel.ts`. Foto della barca in `boat_photos` (`boats.has_photo`/`photo_version`), servita e caricata da

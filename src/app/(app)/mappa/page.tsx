@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { ArrowDownToLine, ArrowUpFromLine, Clock, Waves, Wrench } from "@/components/icons";
 import { page } from "@/components/page";
@@ -19,6 +20,9 @@ import { fitPlanBerths, PlanView } from "./plan-view";
 import { PlanZoom } from "./plan-zoom";
 import { ScrollIntoViewOnPhone } from "./scroll-into-view";
 import { BerthPanel } from "./berth-panel";
+import { PiersView, TilesView } from "./darsena-views";
+import { RememberView } from "./remember-view";
+import { MAP_VIEW_COOKIE, pickMapView } from "@/lib/darsena-layout";
 
 export const metadata: Metadata = { title: "Mappa dei posti barca" };
 
@@ -183,7 +187,16 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
       : // I posti auto (spesso a terra, fuori dai pontili) devono restare dentro lo schema.
         extendBounds(drawing.bounds, [...features, ...parking.map((p) => ({ points: [{ x: p.x, y: p.y }] }))], plan.width!, plan.height!)
     : null;
-  const view = drawing && one(sp.vista) === "foto" ? "foto" : "schema";
+  // Vista scelta: Mappa (schema o foto dal vero) oppure, per darsena, «Pontili» o «Riquadri». L'ultima scelta resta ricordata.
+  const store = await cookies();
+  const mapView = pickMapView(one(sp.vista) || undefined, store.get(MAP_VIEW_COOKIE)?.value, Boolean(drawing));
+  const perDarsena = mapView === "pontili" || mapView === "riquadri";
+  const view = drawing && mapView === "foto" ? "foto" : "schema";
+  const darsene = board.filter((p) => p.berths.length > 0);
+  const darsenaFrom = (id: string | null | undefined) => darsene.find((p) => p.id === id) ?? null;
+  const darsena = perDarsena
+    ? (darsenaFrom(selected?.pierId) ?? darsenaFrom(uuidOrNull(sp.darsena)) ?? darsenaFrom(store.get(`${MAP_VIEW_COOKIE}_darsena`)?.value) ?? darsene[0] ?? null)
+    : null;
   // Sul telefono la mappa intera è piccola: all'apertura si inquadrano i posti (con un po' di margine), poi si allontana con due dita.
   const origin = view === "schema" && schemaBounds && !baseUrl ? schemaBounds : { x: 0, y: 0 };
   const placed = allBerths.filter((b) => b.planX !== null && b.planY !== null);
@@ -195,15 +208,18 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
     const pad = Math.max(maxX - minX, maxY - minY) * 0.12 + (plan.pxPerMeter ?? 1) * 15;
     return { x: minX - pad - origin.x, y: minY - pad - origin.y, width: maxX - minX + 2 * pad, height: maxY - minY + 2 * pad };
   })();
-  const vista = view === "foto" ? "foto" : null;
+  const vista = mapView;
+  const dateQ = date === today ? null : date;
+  const darsenaQ = darsena?.id ?? null;
   // Con la pianta il riquadro del posto si apre sopra la mappa (su schermi grandi): niente salto di pagina.
-  const hrefFor = (berthId: string) => `/mappa${qs({ data: date === today ? null : date, vista, posto: berthId })}${drawing ? "" : "#dettaglio"}`;
-  const closeHref = `/mappa${qs({ data: date === today ? null : date, vista })}`;
+  const hrefFor = (berthId: string) => `/mappa${qs({ data: dateQ, vista, darsena: darsenaQ, posto: berthId })}${drawing && !perDarsena ? "" : "#dettaglio"}`;
+  const closeHref = `/mappa${qs({ data: dateQ, vista, darsena: darsenaQ })}`;
 
   // Il giorno da vedere: in alto, per tutti (anche per l'operatore di banchina).
   const dateForm = (
     <form action="/mappa" className="flex flex-wrap items-center gap-2">
-      {vista && <input type="hidden" name="vista" value={vista} />}
+      <input type="hidden" name="vista" value={vista} />
+      {darsenaQ && <input type="hidden" name="darsena" value={darsenaQ} />}
       <label htmlFor="data" className="text-sm text-muted">
         Giorno
       </label>
@@ -212,24 +228,54 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         Mostra
       </button>
       {date !== today && (
-        <Link href={`/mappa${qs({ vista })}`} className="btn btn-ghost">
+        <Link href={`/mappa${qs({ vista, darsena: darsenaQ })}`} className="btn btn-ghost">
           Oggi
         </Link>
       )}
     </form>
   );
 
-  const viewTabs = drawing ? (
-    <div className="mb-4">
+  // Come vedere i posti: la mappa del porto o, per darsena, i pontili dritti o i riquadri.
+  const modeTabs = (
+    <div className="mb-3">
       <FilterTabs
-        current={view}
+        current={perDarsena ? mapView : "mappa"}
         items={[
-          { value: "schema", label: "Schema", href: `/mappa${qs({ data: date === today ? null : date, posto: selectedId })}` },
-          { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: date === today ? null : date, vista: "foto", posto: selectedId })}` },
+          { value: "mappa", label: "Mappa", href: `/mappa${qs({ data: dateQ, vista: "mappa", posto: selectedId })}` },
+          { value: "pontili", label: "Pontili", href: `/mappa${qs({ data: dateQ, vista: "pontili", darsena: darsenaQ, posto: selectedId })}` },
+          { value: "riquadri", label: "Riquadri", href: `/mappa${qs({ data: dateQ, vista: "riquadri", darsena: darsenaQ, posto: selectedId })}` },
         ]}
       />
     </div>
-  ) : null;
+  );
+  // Le darsene, per le viste «Pontili» e «Riquadri».
+  const darsenaTabs =
+    perDarsena && darsene.length > 1 ? (
+      <nav className="mb-4 flex flex-wrap gap-1.5" aria-label="Darsena">
+        {darsene.map((p) => (
+          <Link
+            key={p.id}
+            href={`/mappa${qs({ data: dateQ, vista, darsena: p.id })}`}
+            aria-current={p.id === darsena?.id ? "page" : undefined}
+            className={`rounded-full border px-3 py-1.5 text-sm ${p.id === darsena?.id ? "border-deep bg-deep text-white" : "border-line text-ink"}`}
+          >
+            {p.name}
+          </Link>
+        ))}
+      </nav>
+    ) : null;
+  const viewTabs =
+    drawing && !perDarsena ? (
+      <div className="mb-4">
+        <FilterTabs
+          current={view}
+          items={[
+            { value: "schema", label: "Schema", href: `/mappa${qs({ data: dateQ, vista: "mappa", posto: selectedId })}` },
+            { value: "foto", label: "Foto dal vero", href: `/mappa${qs({ data: dateQ, vista: "foto", posto: selectedId })}` },
+          ]}
+        />
+      </div>
+    ) : null;
   const legend = (
     <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Legenda">
       {STATE_ORDER.filter((s) => counts[s] > 0 || s === "libero" || s === "occupato").map((s) => (
@@ -266,6 +312,9 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
         </div>
       ) : (
         <>
+          <RememberView view={mapView} darsena={darsenaQ} />
+          {modeTabs}
+          {darsenaTabs}
           {!dock && viewTabs}
           {!dock && legend}
 
@@ -276,7 +325,36 @@ export default page(async function MapPage({ searchParams }: { searchParams: Sea
             </p>
           )}
 
-          {drawing ? (
+          {perDarsena && darsena ? (
+            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+              <div>
+                {mapView === "pontili" ? (
+                  <PiersView pier={darsena} hrefFor={hrefFor} selectedId={selectedId} />
+                ) : (
+                  <TilesView pier={darsena} hrefFor={hrefFor} selectedId={selectedId} />
+                )}
+              </div>
+              <div id="dettaglio" className="scroll-mt-20 lg:sticky lg:top-6">
+                {selected ? (
+                  <>
+                    <ScrollIntoViewOnPhone key={selected.id} />
+                    <BerthPanel
+                      berth={selected}
+                      pierName={darsena.name}
+                      date={date}
+                      today={today}
+                      marinaId={ctx.marinaId}
+                      office={office}
+                      closeHref={closeHref}
+                    />
+                  </>
+                ) : (
+                  <div className="card p-4 text-sm text-muted">Tocca un posto per vedere chi lo occupa e registrare arrivi e partenze.</div>
+                )}
+              </div>
+              {dockBelow}
+            </div>
+          ) : drawing ? (
             // data-wide: la mappa usa tutta la larghezza della pagina (vedi il layout).
             <div data-wide>
               <div className="relative">
