@@ -80,6 +80,7 @@ export const TASK_KIND_LABEL = {
   manutenzione: "Manutenzione",
   segnalazione: "Segnalazione",
   servizio: "Servizio richiesto",
+  lavoro: "Lavoro da fare",
 } as const;
 
 export const TASK_PRIORITY_LABEL = { bassa: "Bassa", normale: "Normale", alta: "Urgente" } as const;

@@ -6,8 +6,25 @@ import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaFi
 import { createTask, setTaskStatus } from "@/server/dock-actions";
 import { PhotoField } from "@/components/photo-field";
 
-/** Nuova segnalazione, con foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé); altrimenti il modulo si svuota. */
-export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: string; code: string }[]; berthId?: string | null; doneHref?: string }) {
+type Option = { value: string; label: string };
+
+/**
+ * Nuova segnalazione, con destinatario («A chi») e foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé);
+ * altrimenti il modulo si svuota. `defaults`: direzione e ufficio partono da «Lavoro da fare» per gli operatori di banchina.
+ */
+export function NewTaskForm({
+  berths,
+  berthId,
+  doneHref,
+  targets,
+  defaults = { kind: "segnalazione", target: "tutti" },
+}: {
+  berths: { id: string; code: string }[];
+  berthId?: string | null;
+  doneHref?: string;
+  targets: Option[];
+  defaults?: { kind: string; target: string };
+}) {
   const router = useRouter();
   const [sent, setSent] = useState(0);
   return (
@@ -21,13 +38,21 @@ export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: strin
       className="space-y-3"
     >
       <Field name="title" label="Cosa succede" placeholder="Es. colonnina senza corrente" required />
+      <SelectField
+        name="target"
+        label="A chi"
+        defaultValue={defaults.target}
+        options={targets}
+        hint="Chi la riceve ha un avviso sul telefono, se ha attivato le notifiche. Le urgenti avvisano sempre."
+      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SelectField
           name="kind"
           label="Tipo"
-          defaultValue="segnalazione"
+          defaultValue={defaults.kind}
           options={[
             { value: "segnalazione", label: "Segnalazione" },
+            { value: "lavoro", label: "Lavoro da fare" },
             { value: "manutenzione", label: "Manutenzione" },
             { value: "assistenza", label: "Assistenza all'ormeggio" },
             { value: "servizio", label: "Servizio richiesto" },

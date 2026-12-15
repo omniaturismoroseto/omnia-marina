@@ -26,7 +26,7 @@ import {
 import { DomainError, toFormState } from "@/server/errors";
 import { setOwnerFormer } from "@/server/owners";
 import { checkBerth, createTaskRecord, finishRound, openRound, startRound } from "@/server/dock-rounds";
-import { dockCanSeeBoat } from "@/server/dock";
+import { dockCanSeeBoat, tasksForUser } from "@/server/dock";
 import { photoFromForm } from "@/server/task-photos";
 import { importOwners, undoOwnerImport } from "@/server/owner-import";
 import { ownerKey, type ImportBoat, type ImportOwner, type ImportRow } from "@/lib/owner-import";
@@ -681,6 +681,21 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     expect(await db.select({ id: taskPhotos.taskId }).from(taskPhotos).where(eq(taskPhotos.taskId, taskId))).toHaveLength(1);
     // Il posto di un altro porto non si può indicare.
     await expect(db.transaction((tx) => createTaskRecord(tx, actor(b), input))).rejects.toThrow(/Posto barca non trovato/);
+
+    // Destinatari: un ruolo si salva così com'è; una persona deve lavorare nel porto.
+    const forDock = await db.transaction((tx) => createTaskRecord(tx, actor(a), { ...input, kind: "lavoro", berthId: null }, null, { role: "banchina", userId: null }));
+    expect((await db.select().from(tasks).where(eq(tasks.id, forDock)))[0]).toMatchObject({ kind: "lavoro", assigneeRole: "banchina", assigneeId: null });
+    await expect(
+      db.transaction((tx) => createTaskRecord(tx, actor(a), { ...input, berthId: null }, null, { role: null, userId: b.userId })),
+    ).rejects.toThrow(/Persona non trovata/);
+    const forMe = await db.transaction((tx) => createTaskRecord(tx, actor(a), { ...input, berthId: null }, null, { role: null, userId: a.userId }));
+    // Per l'ufficio (che non l'ha scritta) si vedono la segnalazione per tutti e non quella per gli operatori di banchina né quella per la persona.
+    const seen = async (userId: string, role: "admin" | "ufficio" | "banchina") =>
+      (await db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.marinaId, a.marinaId), tasksForUser(userId, role)))).map((r) => r.id);
+    const stranger = b.userId;
+    expect(await seen(stranger, "ufficio")).toEqual([taskId]);
+    expect((await seen(stranger, "banchina")).sort()).toEqual([taskId, forDock].sort());
+    expect(await seen(a.userId, "admin")).toEqual(expect.arrayContaining([taskId, forDock, forMe]));
 
     // Un solo giro aperto: ricominciare riprende lo stesso.
     const round = await db.transaction((tx) => startRound(tx, actor(a)));

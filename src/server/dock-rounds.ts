@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
-import { berths, boats, dockRoundChecks, dockRounds, tasks } from "@/db/schema";
+import { berths, boats, dockRoundChecks, dockRounds, memberships, tasks } from "@/db/schema";
+import { EVERYONE_TARGET, type TaskTarget } from "@/lib/task-assignee";
 import { DomainError } from "./errors";
 import { saveTaskPhoto, type TaskPhoto } from "./task-photos";
 
@@ -9,7 +10,7 @@ type Actor = { marinaId: string; userId: string };
 
 export type TaskInput = {
   title: string;
-  kind: "assistenza" | "manutenzione" | "segnalazione" | "servizio";
+  kind: "assistenza" | "manutenzione" | "segnalazione" | "servizio" | "lavoro";
   priority: "bassa" | "normale" | "alta";
   berthId: string | null;
   boatId: string | null;
@@ -17,7 +18,13 @@ export type TaskInput = {
 };
 
 /** Nuova segnalazione (con la foto, se c'è): posto e barca devono essere del porto. Restituisce l'identificativo. */
-export async function createTaskRecord(tx: Tx, actor: Actor, input: TaskInput, photo: TaskPhoto | null = null): Promise<string> {
+export async function createTaskRecord(
+  tx: Tx,
+  actor: Actor,
+  input: TaskInput,
+  photo: TaskPhoto | null = null,
+  target: TaskTarget = EVERYONE_TARGET,
+): Promise<string> {
   if (input.berthId) {
     const [b] = await tx.select({ id: berths.id }).from(berths).where(and(eq(berths.id, input.berthId), eq(berths.marinaId, actor.marinaId))).limit(1);
     if (!b) throw new DomainError("Posto barca non trovato.", "berthId");
@@ -26,9 +33,18 @@ export async function createTaskRecord(tx: Tx, actor: Actor, input: TaskInput, p
     const [b] = await tx.select({ id: boats.id }).from(boats).where(and(eq(boats.id, input.boatId), eq(boats.marinaId, actor.marinaId))).limit(1);
     if (!b) throw new DomainError("Barca non trovata.", "boatId");
   }
+  // La persona scelta deve lavorare in questo porto.
+  if (target.userId) {
+    const [m] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(and(eq(memberships.userId, target.userId), eq(memberships.marinaId, actor.marinaId)))
+      .limit(1);
+    if (!m) throw new DomainError("Persona non trovata in questo porto.", "target");
+  }
   const [task] = await tx
     .insert(tasks)
-    .values({ marinaId: actor.marinaId, createdBy: actor.userId, ...input })
+    .values({ marinaId: actor.marinaId, createdBy: actor.userId, ...input, assigneeRole: target.userId ? null : target.role, assigneeId: target.userId })
     .returning({ id: tasks.id });
   if (photo) await saveTaskPhoto(tx, actor.marinaId, task.id, photo);
   return task.id;

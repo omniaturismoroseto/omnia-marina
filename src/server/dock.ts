@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users } from "@/db/schema";
+import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users, type Role } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
 import { byBerthCode } from "@/server/berth-order";
 import { UNDO_MINUTES } from "@/lib/movement-undo";
@@ -160,6 +160,10 @@ export async function getOpenTasks(marinaId: string) {
       berthCode: berths.code,
       boatName: boats.name,
       createdByName: users.name,
+      createdBy: tasks.createdBy,
+      assigneeRole: tasks.assigneeRole,
+      assigneeId: tasks.assigneeId,
+      assigneeName: sql<string | null>`(select u.name from users u where u.id = ${tasks.assigneeId})`,
     })
     .from(tasks)
     .leftJoin(berths, eq(berths.id, tasks.berthId))
@@ -218,4 +222,9 @@ export async function getUndoableMovements(marinaId: string, now = new Date()) {
     seen.add(r.contractId);
     return true;
   });
+}
+
+/** Segnalazioni che riguardano la persona (come `isForMe`, in SQL): per tutti, per il suo ruolo, per lei o scritte da lei. */
+export function tasksForUser(userId: string, role: Role) {
+  return sql`((${tasks.assigneeRole} is null and ${tasks.assigneeId} is null) or ${tasks.assigneeRole} = ${role} or ${tasks.assigneeId} = ${userId} or ${tasks.createdBy} = ${userId})`;
 }

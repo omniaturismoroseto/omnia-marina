@@ -93,3 +93,19 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   const ctx = await requireOwner();
   if (typeof endpoint === "string") await removeSubscription(ctx.user.id, endpoint);
 }
+
+/** Notifiche delle segnalazioni sul dispositivo di una persona del porto (pagina Banchina). */
+export async function saveStaffPushSubscription(input: unknown): Promise<boolean> {
+  const ctx = await requireMarina(EVERYONE);
+  // L'account manager non fa parte dei porti: non riceverebbe niente.
+  if (ctx.accountManager) return false;
+  const parsed = subscriptionSchema.safeParse(input);
+  if (!parsed.success || !isPushEndpoint(parsed.data.endpoint)) return false;
+  await saveSubscription(ctx.user.id, parsed.data);
+  return true;
+}
+
+export async function removeStaffPushSubscription(endpoint: string): Promise<void> {
+  const ctx = await requireMarina(EVERYONE);
+  if (typeof endpoint === "string") await removeSubscription(ctx.user.id, endpoint);
+}

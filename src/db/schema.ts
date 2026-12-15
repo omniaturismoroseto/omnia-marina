@@ -48,7 +48,7 @@ export const chargeKindEnum = pgEnum("charge_kind", ["ormeggio", "servizi", "ute
 export const paymentMethodEnum = pgEnum("payment_method", ["contanti", "bonifico", "pos", "assegno", "altro"]);
 export const ledgerDirectionEnum = pgEnum("ledger_direction", ["entrata", "uscita"]);
 export const ledgerAccountEnum = pgEnum("ledger_account", ["cassa", "banca"]);
-export const taskKindEnum = pgEnum("task_kind", ["assistenza", "manutenzione", "segnalazione", "servizio"]);
+export const taskKindEnum = pgEnum("task_kind", ["assistenza", "manutenzione", "segnalazione", "servizio", "lavoro"]);
 export const taskPriorityEnum = pgEnum("task_priority", ["bassa", "normale", "alta"]);
 export const taskStatusEnum = pgEnum("task_status", ["aperta", "in_corso", "chiusa"]);
 export const roundCheckEnum = pgEnum("round_check", ["ok", "problema"]);
@@ -1013,6 +1013,9 @@ export const tasks = pgTable(
     resolution: text("resolution"),
     // Foto scattata col telefono (in `task_photos`).
     hasPhoto: boolean("has_photo").notNull().default(false),
+    // A chi è indirizzata: un ruolo del porto o una persona; tutti e due vuoti = a tutti.
+    assigneeRole: roleEnum("assignee_role"),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [index("tasks_marina_status_idx").on(t.marinaId, t.status)],
 );

@@ -18,6 +18,9 @@ import { getDockRows, getOpenTasks, getRecentMovements, getUndoableMovements, ge
 import { undoMovementAction } from "@/server/dock-actions";
 import { UNDO_MINUTES } from "@/lib/movement-undo";
 import { DockSearch } from "./dock-search";
+import { PushToggle } from "@/components/push-toggle";
+import { isForMe, targetLabel } from "@/lib/task-assignee";
+import { pushPublicKey } from "@/server/push";
 import { TaskActions } from "./task-forms";
 import { openRound } from "@/server/dock-rounds";
 import { byBerthCode } from "@/server/berth-order";
@@ -73,7 +76,7 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
   const startOfDay = new Date(parseISO(today).getTime() - 2 * 3_600_000);
 
   const sp = await searchParams;
-  const [rows, tasks, moves, berthList, [marina], undoable, round, upcoming] = await Promise.all([
+  const [rows, allTasks, moves, berthList, [marina], undoable, round, upcoming] = await Promise.all([
     getDockRows(ctx.marinaId, today),
     getOpenTasks(ctx.marinaId),
     getRecentMovements(ctx.marinaId, startOfDay),
@@ -122,13 +125,17 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
     : [];
   const sectionSel = sectionsInPort.some(([id]) => id === sectionParam) ? sectionParam : null;
   const inPortShown = sectionSel ? inDarsena.filter((r) => r.sectionId === sectionSel) : inDarsena;
+  // Segnalazioni: di base quelle per me (per tutti, per il mio ruolo, per me o scritte da me); «Tutte» le mostra tutte.
+  const myTasks = allTasks.filter((t) => isForMe(t, { userId: ctx.user.id, role: ctx.role }));
+  const allShown = one(sp.segnalazioni) === "tutte";
+  const tasks = allShown ? allTasks : myTasks;
   const chip = (active: boolean) => `rounded-full border px-3 py-1.5 text-sm ${active ? "border-deep bg-deep text-white" : "border-line text-ink"}`;
 
   const summary: [string, number, string][] = [
     ["Arrivi", arrivals.length, "#arrivi"],
     ["Partenze", departures.length, "#partenze"],
     ["Fuori in mare", away.length, "#fuori"],
-    ["Segnalazioni", tasks.length, "#segnalazioni"],
+    ["Segnalazioni", myTasks.length, "#segnalazioni"],
   ];
 
   return (
@@ -321,6 +328,16 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
 
         <Card title={`Segnalazioni aperte (${tasks.length})`}>
           <div id="segnalazioni" className="scroll-mt-20">
+            {myTasks.length !== allTasks.length && (
+              <nav aria-label="Quali segnalazioni" className="-mt-1 mb-4 flex flex-wrap gap-2">
+                <Link href="/banchina#segnalazioni" scroll={false} className={chip(!allShown)} aria-current={!allShown ? "page" : undefined}>
+                  Per me ({myTasks.length})
+                </Link>
+                <Link href="/banchina?segnalazioni=tutte#segnalazioni" scroll={false} className={chip(allShown)} aria-current={allShown ? "page" : undefined}>
+                  Tutte ({allTasks.length})
+                </Link>
+              </nav>
+            )}
             {tasks.length === 0 ? (
               <p className="text-sm text-muted">Nessuna segnalazione aperta.</p>
             ) : (
@@ -333,6 +350,9 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
                       <Badge>{TASK_KIND_LABEL[t.kind]}</Badge>
                       {t.berthCode && <Badge>Posto {t.berthCode}</Badge>}
                       {t.boatName && <Badge>{t.boatName}</Badge>}
+                      {targetLabel({ role: t.assigneeRole, userId: t.assigneeId, userName: t.assigneeName }) && (
+                        <Badge tone="sea">Per: {targetLabel({ role: t.assigneeRole, userId: t.assigneeId, userName: t.assigneeName })}</Badge>
+                      )}
                     </div>
                     <p className="mt-1.5 font-medium text-ink">{t.title}</p>
                     {t.description && <p className="mt-0.5 text-sm text-muted">{t.description}</p>}
@@ -354,6 +374,9 @@ export default page(async function DockPage({ searchParams }: { searchParams: Se
               <Plus size={20} aria-hidden="true" />
               Nuova segnalazione
             </ButtonLink>
+            <div className="mt-4">
+              <PushToggle publicKey={ctx.accountManager ? null : pushPublicKey()} staff />
+            </div>
           </div>
         </Card>
 

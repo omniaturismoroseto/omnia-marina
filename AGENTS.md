@@ -168,7 +168,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Segnalazioni: «Nuova segnalazione» in alto (pagina `/banchina/segnalazione`, `?posto=`; dalla ricerca «Segnala un problema»), foto
   facoltativa (`PhotoField` in `src/components/photo-field.tsx`, usato anche nei messaggi: ridotta nel browser con `shrinkPhoto` di `src/lib/shrink-photo.ts`, inviata nel campo `photo`;
   `photoFromForm`/`saveTaskPhoto` in `src/server/task-photos.ts`, tabella `task_photos`, `tasks.has_photo`, servita da
-  `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. «In porto» aperto con filtro a due livelli: darsena
+  `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. Destinatario «A chi» (`tasks.assignee_role` / `assignee_id`, vuoti = tutti;
+  `src/lib/task-assignee.ts`: `parseTarget`, `isForMe`, `notifiesOnCreate`), tipo «Lavoro da fare» (`lavoro`, predefinito per direzione e
+  ufficio verso gli operatori); elenco «Per me» / «Tutte» in Banchina, cruscotto con `tasksForUser`. Notifiche al personale (`src/server/task-notify.ts`,
+  `pushToStaff`, iscrizione da `PushToggle staff` in Banchina): nuove urgenti o indirizzate, e a chi l'ha scritta quando un altro la chiude. «In porto» aperto con filtro a due livelli: darsena
   (`?darsena=`, `DockRow.darsenaId/darsenaName`) e poi sua banchina o pontile (`?struttura=`, `DockRow.sectionId/sectionName`). App installata: `background_color` bianco nel manifest (schermata di apertura). Giro di controllo (`/banchina/giro`, `dock_rounds` +
   `dock_round_checks`, un solo giro aperto per porto, indice unico parziale; `berth_count` = posti in servizio all'inizio, per lo storico;
   dopo `ROUND_MAX_HOURS` = 12 il giro è scaduto: `openRound` lo ignora, `startRound` lo chiude con `closeStaleRounds` all'ora dell'ultimo controllo): `startRound` (riprende quello aperto), `checkBerth`

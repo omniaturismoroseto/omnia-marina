@@ -103,6 +103,9 @@ export const GUIDE: GuideSection[] = [
         title: "Segnalazioni",
         items: [
           "«Nuova segnalazione», in alto nella pagina (o «Segnala un problema» sotto un risultato della ricerca, già sul posto giusto): scegli posto barca, tipo (manutenzione, servizio richiesto…) e priorità, scrivi cosa succede e, se serve, «Aggiungi una foto» scattandola col telefono. Nell'elenco la foto si apre toccandola.",
+          "«A chi»: «Tutti», un gruppo («Operatori di banchina», «Ufficio», «Direzione») o una persona. Direzione e ufficio partono da «Lavoro da fare» per gli operatori di banchina: così si assegnano i lavori.",
+          "Nell'elenco vedi di base le segnalazioni «Per me»: quelle per tutti, per il tuo ruolo, per te o scritte da te; «Tutte» mostra anche le altre. Accanto a ognuna, «Per: …» dice a chi è indirizzata.",
+          "Notifiche sul telefono: in fondo al riquadro «Segnalazioni aperte» tocca «Attiva le notifiche». Ti avvisiamo quando arriva una segnalazione indirizzata a te (o al tuo ruolo) e per tutte le urgenti; chi l'ha scritta riceve un avviso quando un altro la chiude. Su iPhone l'app va prima aggiunta alla schermata Home.",
           "Quando è risolta, «Chiudi segnalazione», con una nota facoltativa su com'è andata.",
         ],
       },

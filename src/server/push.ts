@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { sendNotification, type PushSubscription } from "web-push";
 import { db } from "@/db";
-import { ownerAccess, pushSubscriptions } from "@/db/schema";
+import { memberships, ownerAccess, pushSubscriptions } from "@/db/schema";
 
 // Notifiche sul telefono (web push). Servono le chiavi VAPID: VAPID_PUBLIC_KEY (pubblica, la usa il browser) e
 // VAPID_PRIVATE_KEY (segreta, in produzione da Secret Manager). Senza chiavi le notifiche sono spente e i messaggi
@@ -58,6 +58,27 @@ export async function pushToOwners(marinaId: string, ownerIds: string[], payload
     .innerJoin(ownerAccess, eq(ownerAccess.userId, pushSubscriptions.userId))
     .where(and(eq(ownerAccess.marinaId, marinaId), inArray(ownerAccess.ownerId, ownerIds), isNull(ownerAccess.revokedAt)));
 
+  return sendAll(subs, payload);
+}
+
+/**
+ * Notifica al personale del porto: solo ai dispositivi delle persone indicate che fanno ancora parte del porto
+ * (le iscrizioni si attivano dalla pagina Banchina).
+ */
+export async function pushToStaff(marinaId: string, userIds: string[], payload: PushPayload): Promise<number> {
+  if (!pushEnabled() || userIds.length === 0) return 0;
+  const subs = await db
+    .selectDistinct({ id: pushSubscriptions.id, endpoint: pushSubscriptions.endpoint, p256dh: pushSubscriptions.p256dh, auth: pushSubscriptions.auth })
+    .from(pushSubscriptions)
+    .innerJoin(memberships, eq(memberships.userId, pushSubscriptions.userId))
+    .where(and(eq(memberships.marinaId, marinaId), inArray(memberships.userId, userIds)));
+  return sendAll(subs, payload);
+}
+
+type Subscription = { id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Invia a ogni dispositivo; gli errori non fermano l'invio e le iscrizioni non più valide si cancellano. */
+async function sendAll(subs: Subscription[], payload: PushPayload): Promise<number> {
   const body = JSON.stringify(payload);
   const options = {
     vapidDetails: { subject: vapidSubject(), publicKey: process.env.VAPID_PUBLIC_KEY!.trim(), privateKey: process.env.VAPID_PRIVATE_KEY!.trim() },

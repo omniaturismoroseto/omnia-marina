@@ -15,7 +15,7 @@ import { CONTRACT_TYPE_LABEL } from "@/lib/labels";
 import { contractNumberLabel } from "@/lib/contract-numbers";
 import { countStates, getBoard } from "@/server/board";
 import { chargeTotals, listCharges } from "@/server/charges";
-import { getDockRows } from "@/server/dock";
+import { getDockRows, tasksForUser } from "@/server/dock";
 import { contractNumberGaps } from "@/server/contracts";
 
 export const metadata: Metadata = { title: "Cruscotto" };
@@ -63,7 +63,7 @@ export default page(async function DashboardPage() {
     db
       .select({ open: sql<number>`count(*)::int`, urgent: sql<number>`count(*) filter (where ${tasks.priority} = 'alta')::int` })
       .from(tasks)
-      .where(and(eq(tasks.marinaId, ctx.marinaId), ne(tasks.status, "chiusa"))),
+      .where(and(eq(tasks.marinaId, ctx.marinaId), ne(tasks.status, "chiusa"), tasksForUser(ctx.user.id, ctx.role))),
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(contracts)
@@ -80,7 +80,7 @@ export default page(async function DashboardPage() {
   // Cose che richiedono attenzione, mostrate solo se ce ne sono.
   const todo: { label: string; count: number; href: string; tone: "bad" | "warn" | "sea" }[] = [
     { label: "Addebiti scaduti da incassare", count: totals.overdueCount, href: "/contabilita?stato=scaduti", tone: "bad" as const },
-    { label: "Segnalazioni di banchina aperte", count: taskCount.open, href: "/banchina#segnalazioni", tone: taskCount.urgent > 0 ? ("bad" as const) : ("sea" as const) },
+    { label: "Segnalazioni aperte per te", count: taskCount.open, href: "/banchina#segnalazioni", tone: taskCount.urgent > 0 ? ("bad" as const) : ("sea" as const) },
     { label: "Contratti in scadenza entro 60 giorni", count: expiring.length, href: "/contratti?stato=scadenza", tone: "warn" as const },
     { label: "Assicurazioni scadute o in scadenza", count: insurance.count, href: "/barche", tone: "warn" as const },
     { label: "Clienti senza informativa privacy firmata", count: privacy.count, href: "/clienti?privacy=mancante", tone: "warn" as const },

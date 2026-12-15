@@ -1,4 +1,4 @@
-// Omnia Marina: riceve le notifiche dell'area diportista (web push) anche ad app chiusa.
+// Omnia Marina: riceve le notifiche (messaggi ai diportisti, segnalazioni al personale) anche ad app chiusa.
 // Non salva pagine né dati: si occupa solo di mostrare la notifica e di aprire il messaggio quando la si tocca.
 
 self.addEventListener("install", () => self.skipWaiting());
