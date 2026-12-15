@@ -72,6 +72,11 @@ export function DockSearch({ rows, berths, today }: { rows: DockSearchRow[]; ber
                   </div>
                 </div>
                 <MovementButtons contractId={r.row.contractId} presence={r.row.presence} canArrive departing={r.row.endDate <= today} size="lg" />
+                {r.row.berthId && (
+                  <Link href={`/banchina/segnalazione?posto=${r.row.berthId}`} className="link text-sm">
+                    Segnala un problema al posto {r.row.berthCode}
+                  </Link>
+                )}
               </li>
             ) : (
               <li key={r.berth.id} className="flex items-center gap-3 py-3">
@@ -80,9 +85,14 @@ export function DockSearch({ rows, berths, today }: { rows: DockSearchRow[]; ber
                 </span>
                 <div className="min-w-0 text-sm">
                   <p className="font-medium text-ink">{r.berth.inService ? "Libero oggi" : "Non in servizio"}</p>
-                  <Link href={`/mappa?posto=${r.berth.id}`} className="link">
-                    Vedi sulla mappa
-                  </Link>
+                  <span className="flex flex-wrap gap-x-3">
+                    <Link href={`/mappa?posto=${r.berth.id}`} className="link">
+                      Vedi sulla mappa
+                    </Link>
+                    <Link href={`/banchina/segnalazione?posto=${r.berth.id}`} className="link">
+                      Segnala un problema
+                    </Link>
+                  </span>
                 </div>
               </li>
             ),

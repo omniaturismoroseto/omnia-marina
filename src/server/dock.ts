@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { berths, boats, charges, contracts, movements, owners, payments, tasks, users } from "@/db/schema";
+import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
 import { byBerthCode } from "@/server/berth-order";
 import { UNDO_MINUTES } from "@/lib/movement-undo";
@@ -31,6 +31,8 @@ export interface DockRow {
   ownerPhone: string | null;
   berthCode: string | null;
   berthId: string | null;
+  unitId: string | null;
+  unitName: string | null;
   dueCents: number;
 }
 
@@ -66,12 +68,17 @@ export async function getDockRows(marinaId: string, today: string): Promise<Dock
       ownerPhone: owners.phone,
       berthCode: berths.code,
       berthId: berths.id,
+      // Banchina o pontile del posto (o, senza strutture, la darsena): per il filtro dell'elenco «In porto».
+      unitId: sql<string | null>`coalesce(${pierSections.id}, ${piers.id})`,
+      unitName: sql<string | null>`coalesce(${pierSections.label}, ${piers.name})`,
       dueCents: sql<number>`coalesce(${due.due}, 0)::int`,
     })
     .from(contracts)
     .innerJoin(boats, eq(boats.id, contracts.boatId))
     .innerJoin(owners, eq(owners.id, contracts.ownerId))
     .leftJoin(berths, eq(berths.id, contracts.berthId))
+    .leftJoin(pierSections, eq(pierSections.id, berths.sectionId))
+    .leftJoin(piers, eq(piers.id, berths.pierId))
     .leftJoin(due, eq(due.contractId, contracts.id))
     .where(
       and(
@@ -91,6 +98,7 @@ export async function getOpenTasks(marinaId: string) {
       priority: tasks.priority,
       status: tasks.status,
       title: tasks.title,
+      hasPhoto: tasks.hasPhoto,
       description: tasks.description,
       createdAt: tasks.createdAt,
       berthCode: berths.code,

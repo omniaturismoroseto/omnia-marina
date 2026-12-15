@@ -163,6 +163,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   `prev_occupied_until`; la partenza annullata controlla che il posto non sia stato riassegnato; il movimento si cancella, il registro
   lo annota), contatori e allerte in una riga (`PortWeatherLine`: senza avviso solo «nessuna allerta», niente richiami alle impostazioni).
   `MovementButtons`: la partenza chiede sempre conferma; nei pulsanti grandi una riga sotto dice cosa succede.
+  Segnalazioni: «Nuova segnalazione» in alto (pagina `/banchina/segnalazione`, `?posto=`; dalla ricerca «Segnala un problema»), foto
+  facoltativa (`TaskPhotoField`: ridotta nel browser con `shrinkPhoto` di `src/lib/shrink-photo.ts`, inviata nel campo `photo`;
+  `photoFromForm`/`saveTaskPhoto` in `src/server/task-photos.ts`, tabella `task_photos`, `tasks.has_photo`, servita da
+  `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. «In porto» aperto con filtro per banchina o pontile
+  (`?struttura=`, `DockRow.unitId/unitName` = struttura o darsena). Giro di controllo (`/banchina/giro`, `dock_rounds` +
+  `dock_round_checks`, un solo giro aperto per porto, indice unico parziale): `startRound` (riprende quello aperto), `checkBerth`
+  («ok» / «problema» = nuova segnalazione sul posto e sulla barca presente), `finishRound`; filtri per struttura e «Solo da controllare».
+  Mappa per l'operatore di banchina (`dock` in `mappa/page.tsx`): la mappa subito, sotto vista, legenda e «Vedi un altro giorno».
 - Riquadro del posto sulla mappa (`src/app/(app)/mappa/berth-panel.tsx`): ufficio e direzione vedono la scheda con foto della barca,
   proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi. Calcoli puri in
   `src/lib/berth-panel.ts`. Foto della barca in `boat_photos` (`boats.has_photo`/`photo_version`), servita e caricata da
