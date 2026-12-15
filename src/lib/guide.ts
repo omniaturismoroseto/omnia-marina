@@ -120,7 +120,7 @@ export const GUIDE: GuideSection[] = [
       },
     ],
     tips: [
-      "«Saldo da regolare in ufficio» accanto a una barca: il cliente ha importi da pagare, mandalo in ufficio.",
+      "Ufficio e direzione vedono accanto alle barche «Da incassare» con l'importo; l'operatore di banchina non vede le pendenze economiche.",
       "Sul telefono puoi aggiungere l'app alla schermata Home dal menu del browser («Aggiungi a schermata Home»): si apre come un'app.",
     ],
     link: { href: "/banchina", label: "Apri la banchina" },
@@ -135,7 +135,7 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Come si usa",
         items: [
-          "Per l'operatore di banchina la mappa si apre subito sui posti; vista (schema o foto), legenda e «Vedi un altro giorno» stanno sotto la mappa.",
+          "Per l'operatore di banchina la mappa si apre subito sui posti; il giorno da vedere sta in alto, vista (schema o foto) e legenda sotto la mappa. Le pendenze economiche dei clienti non compaiono.",
           "Tocca un posto per vedere barca, proprietario, telefono, contratto e prossime assegnazioni: sul computer il riquadro si apre sopra la mappa, a destra (si chiude con la X); sul telefono sotto la mappa.",
           "Per l'ufficio il riquadro si apre con la foto della barca (o la sagoma del suo tipo, se la foto manca), il proprietario con il pulsante verde per chiamarlo e il contratto con una barra che mostra quanto manca alla partenza. Per la banchina in alto c'è una fascia colorata con lo stato del posto, poi righe grandi da toccare col telefono e i pulsanti di arrivo e partenza.",
           "«Aggiungi foto», sull'immagine o sotto il nome della barca, carica la foto o la scatta col telefono: resta nella scheda della barca e si vede ogni volta che si apre il posto.",

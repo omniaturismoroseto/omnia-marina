@@ -118,7 +118,7 @@ export default page(async function BoatPage({ params }: { params: Promise<{ id: 
                 ["Bandiera", boat.flag],
                 ["Motorizzazione", [describeEngine(mainEngine(boat)), boat.engine].filter(Boolean).join(" · ") || null],
                 ["Motore ausiliario", describeEngine(auxEngine(boat)) || null],
-                ["Valore dichiarato", boat.declaredValueCents !== null ? formatMoney(boat.declaredValueCents) : null],
+                ["Valore dichiarato", office && boat.declaredValueCents !== null ? formatMoney(boat.declaredValueCents) : null],
                 ["Note", boat.notes],
               ]}
             />

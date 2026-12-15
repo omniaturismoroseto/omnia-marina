@@ -44,7 +44,7 @@ export function DockSearch({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Posto, barca o proprietario (es. C7, Albatros, Rossi)"
+          placeholder="Posto, barca o proprietario"
           className="input min-h-12 pl-10 text-[16px]"
           autoComplete="off"
           enterKeyHint="search"
