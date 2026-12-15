@@ -7,6 +7,8 @@ import { requireMarina, requireOwner, requireUser } from "@/lib/context";
 import { BOAT_PHOTO_MAX_BYTES, checkBoatPhoto } from "@/lib/boat-photo";
 import { uuidOrNull } from "@/lib/params";
 import { sameOrigin } from "@/lib/same-origin";
+import { todayRome } from "@/lib/dates";
+import { dockCanSeeBoat } from "@/server/dock";
 
 // Foto della barca: la vede anche il diportista proprietario (solo le sue barche); la vedono, la caricano (anche scattandola col telefono in banchina) e la tolgono tutti i ruoli del porto.
 
@@ -39,7 +41,10 @@ export async function GET(_request: Request, { params }: Params) {
   // Il diportista vede solo le foto delle barche del cliente di cui ha l'accesso; il personale quelle del suo porto.
   const user = await requireUser();
   const owner = user.activeOwnerAccessId || user.previewOwnerId ? await requireOwner() : null;
-  const marinaId = owner ? owner.marinaId : (await requireMarina()).marinaId;
+  const staff = owner ? null : await requireMarina();
+  const marinaId = owner ? owner.marinaId : staff!.marinaId;
+  // L'operatore di banchina: solo le barche con il posto o con un arrivo in programma.
+  if (staff?.role === "banchina" && !(await dockCanSeeBoat(marinaId, id, todayRome()))) return new Response("Foto non trovata", { status: 404 });
   const [photo] = await db
     .select({ mime: boatPhotos.mime, data: boatPhotos.data })
     .from(boatPhotos)
@@ -61,7 +66,7 @@ export async function POST(request: Request, { params }: Params) {
   const ctx = await requireMarina();
   if (!sameOrigin(request)) return fail(403, "Richiesta non valida.");
   const boat = await boatOf(ctx.marinaId, params);
-  if (!boat) return fail(404, "Barca non trovata.");
+  if (!boat || (ctx.role === "banchina" && !(await dockCanSeeBoat(ctx.marinaId, boat.id, todayRome())))) return fail(404, "Barca non trovata.");
   if (Number(request.headers.get("content-length") ?? 0) > BOAT_PHOTO_MAX_BYTES) return fail(413, "La foto è troppo pesante (massimo 3 MB).");
 
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -90,7 +95,7 @@ export async function DELETE(request: Request, { params }: Params) {
   const ctx = await requireMarina();
   if (!sameOrigin(request)) return fail(403, "Richiesta non valida.");
   const boat = await boatOf(ctx.marinaId, params);
-  if (!boat) return fail(404, "Barca non trovata.");
+  if (!boat || (ctx.role === "banchina" && !(await dockCanSeeBoat(ctx.marinaId, boat.id, todayRome())))) return fail(404, "Barca non trovata.");
   await db.transaction(async (tx) => {
     await tx.delete(boatPhotos).where(and(eq(boatPhotos.boatId, boat.id), eq(boatPhotos.marinaId, ctx.marinaId)));
     await tx

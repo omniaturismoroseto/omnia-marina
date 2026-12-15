@@ -156,8 +156,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   Samsung Internet scurisce lo stesso con un suo filtro che il sito non può spegnere: `SamsungDarkNotice` (`src/components/samsung-dark-notice.tsx`,
   solo su Samsung Internet in tema scuro, una volta) spiega di spegnere «Modalità scura» del browser o attivare «Usa il tema scuro dei siti web».
 - Operatore di banchina (ruolo `banchina`, nell'interfaccia «Operatore di banchina»): pagina `/banchina` per il telefono. In cima
-  «Cerca posto o barca» (`DockSearch`, ricerca pura in `src/lib/dock-search.ts`: codice esatto, codici che iniziano così, barca,
-  proprietario; posto senza barca = libero o non in servizio), poi «Appena registrati» con «Annulla» (`undoMovement` in
+  «Cerca posto o barca» (`DockSearch`, ricerca pura in `src/lib/dock-search.ts`: codice esatto, codici che iniziano così, barca
+  o matricola, proprietario; posto senza barca = libero o non in servizio; dopo, i contratti che cominciano più avanti, `getUpcomingRows`,
+  `kind: "upcoming"`). L'operatore non ha «Barche» (`/barche` solo `OFFICE`) e vede solo le barche con il posto o con un arrivo in
+  programma: `dockCanSeeBoat` in `src/server/dock.ts` per la scheda `/barche/[id]` e la sua foto, poi «Appena registrati» con «Annulla» (`undoMovement` in
   `src/server/contracts.ts`, `undoMovementAction`: entro `UNDO_MINUTES` = 15 da `movements.recorded_at`, solo l'ultimo movimento del
   contratto e se il contratto è ancora com'era dopo; `recordMovement` salva `prev_presence` e, per la partenza, `prev_end_date` /
   `prev_occupied_until`; la partenza annullata controlla che il posto non sia stato riassegnato; il movimento si cancella, il registro

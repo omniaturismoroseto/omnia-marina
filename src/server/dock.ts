@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
@@ -23,6 +23,7 @@ export interface DockRow {
   notes: string | null;
   boatId: string;
   boatName: string;
+  registration: string | null;
   boatType: string;
   lengthCm: number;
   beamCm: number;
@@ -60,6 +61,7 @@ export async function getDockRows(marinaId: string, today: string): Promise<Dock
       notes: contracts.notes,
       boatId: boats.id,
       boatName: boats.name,
+      registration: boats.registration,
       boatType: boats.type,
       lengthCm: boats.lengthCm,
       beamCm: boats.beamCm,
@@ -88,6 +90,51 @@ export async function getDockRows(marinaId: string, today: string): Promise<Dock
       ),
     )
     .orderBy(...byBerthCode, asc(boats.name));
+}
+
+/** Barche con un contratto attivo che comincia più avanti: per la ricerca della banchina («Arriva il …»). */
+export async function getUpcomingRows(marinaId: string, today: string) {
+  return db
+    .select({
+      contractId: contracts.id,
+      startDate: contracts.startDate,
+      boatId: boats.id,
+      boatName: boats.name,
+      registration: boats.registration,
+      lengthCm: boats.lengthCm,
+      beamCm: boats.beamCm,
+      ownerName: owners.displayName,
+      ownerPhone: owners.phone,
+      berthId: berths.id,
+      berthCode: berths.code,
+    })
+    .from(contracts)
+    .innerJoin(boats, eq(boats.id, contracts.boatId))
+    .innerJoin(owners, eq(owners.id, contracts.ownerId))
+    .leftJoin(berths, eq(berths.id, contracts.berthId))
+    .where(and(eq(contracts.marinaId, marinaId), eq(contracts.status, "attivo"), eq(contracts.presence, "atteso"), gt(contracts.startDate, today)))
+    .orderBy(asc(contracts.startDate), asc(boats.name));
+}
+
+/**
+ * L'operatore di banchina vede solo le barche con il posto (contratto attivo in corso, o barca ancora in porto o fuori) o con un
+ * contratto attivo che comincia più avanti: non le vecchie barche né quelle senza posto.
+ */
+export async function dockCanSeeBoat(marinaId: string, boatId: string, today: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: contracts.id })
+    .from(contracts)
+    .where(
+      and(
+        eq(contracts.marinaId, marinaId),
+        eq(contracts.boatId, boatId),
+        eq(contracts.status, "attivo"),
+        // Attese (anche in ritardo), in porto o fuori, o con il periodo non ancora finito: come gli elenchi della pagina Banchina.
+        or(gte(contracts.endDate, today), inArray(contracts.presence, ["atteso", "in_porto", "fuori"])),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 export async function getOpenTasks(marinaId: string) {

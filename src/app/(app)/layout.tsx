@@ -18,7 +18,7 @@ const NAV: (NavItem & { roles: Role[] })[] = [
   { key: "banchina", href: "/banchina", label: "Banchina", roles: ["admin", "ufficio", "banchina"] },
   { key: "mappa", href: "/mappa", label: "Mappa", roles: ["admin", "ufficio", "banchina"] },
   { key: "clienti", href: "/clienti", label: "Clienti", roles: ["admin", "ufficio"] },
-  { key: "barche", href: "/barche", label: "Barche", roles: ["admin", "ufficio", "banchina"] },
+  { key: "barche", href: "/barche", label: "Barche", roles: ["admin", "ufficio"] },
   { key: "contratti", href: "/contratti", label: "Contratti", roles: ["admin", "ufficio"] },
   { key: "messaggi", href: "/messaggi", label: "Messaggi", roles: ["admin", "ufficio", "banchina"] },
   { key: "meteo", href: "/meteo", label: "Allerte", roles: ["admin", "ufficio", "banchina"] },
