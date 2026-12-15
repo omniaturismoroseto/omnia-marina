@@ -183,7 +183,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   per riga, barche con `BoatMark`/`boatIcon` alla misura, una struttura con posti su un lato solo è una banchina; `TilesView`: riquadri
   con codice, barca e nome). Il riquadro del posto si apre a destra (sotto sul telefono), come nella griglia senza pianta.
 - Riquadro del posto sulla mappa (`src/app/(app)/mappa/berth-panel.tsx`): ufficio e direzione vedono la scheda con foto della barca,
-  proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi. Calcoli puri in
+  proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi; per tutti `QuickActions`: «Scrivi al proprietario» (`/messaggi/nuovo?cliente=&da=mappa&posto=`, per la
+  banchina solo con la barca in porto) e «Segnala» (`/banchina/segnalazione?posto=&da=mappa`), che tornano alla mappa. Calcoli puri in
   `src/lib/berth-panel.ts`. Foto della barca in `boat_photos` (`boats.has_photo`/`photo_version`), servita e caricata da
   `/barche/[id]/foto` (tutti i ruoli, ridotta nel browser da `BoatPhotoButton`); senza foto `BoatPicture` disegna la sagoma del tipo.
   Niente immagini cercate in rete dal modello.

@@ -33,11 +33,15 @@ export default page(async function NewTaskPage({ searchParams }: { searchParams:
     { value: "ruolo:admin", label: TARGET_ROLE_LABEL.admin },
     ...staff.filter((p) => p.userId !== ctx.user.id).map((p) => ({ value: `persona:${p.userId}`, label: `${p.name} (${ROLE_LABEL[p.role]})` })),
   ];
-  const wanted = uuidOrNull(one((await searchParams).posto));
+  const sp = await searchParams;
+  const wanted = uuidOrNull(one(sp.posto));
   const berthId = list.some((b) => b.id === wanted) ? wanted : null;
+  // Dalla scheda del posto sulla mappa (?da=mappa) si torna lì.
+  const fromMap = one(sp.da) === "mappa" && berthId;
+  const backTo = fromMap ? { href: `/mappa?posto=${berthId}`, label: "Mappa" } : { href: "/banchina#segnalazioni", label: "Banchina" };
   return (
     <>
-      <PageHeader title="Nuova segnalazione" back={{ href: "/banchina#segnalazioni", label: "Banchina" }} help="banchina" />
+      <PageHeader title="Nuova segnalazione" back={backTo} help="banchina" />
       <Card>
         <NewTaskForm
           berths={list}
@@ -46,7 +50,7 @@ export default page(async function NewTaskPage({ searchParams }: { searchParams:
           boatHint={office ? undefined : "Solo le barche in porto adesso."}
           targets={targets}
           defaults={office ? { kind: "lavoro", target: "ruolo:banchina" } : { kind: "segnalazione", target: "tutti" }}
-          doneHref="/banchina?segnalata=1#segnalazioni"
+          doneHref={fromMap ? backTo.href : "/banchina?segnalata=1#segnalazioni"}
         />
       </Card>
     </>
