@@ -6,28 +6,63 @@ import { ActionButton, Field, Form, FormMessage, SelectField, Submit, TextareaFi
 import { createTask, setTaskStatus } from "@/server/dock-actions";
 import { PhotoField } from "@/components/photo-field";
 
-/** Nuova segnalazione, con foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé); altrimenti il modulo si svuota. */
-export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: string; code: string }[]; berthId?: string | null; doneHref?: string }) {
+type Option = { value: string; label: string };
+
+/**
+ * Nuova segnalazione, con destinatario («A chi») e foto facoltativa. Con `doneHref` dopo l'invio si torna lì (pagina a sé);
+ * altrimenti il modulo si svuota. `defaults`: direzione e ufficio partono da «Lavoro da fare» per gli operatori di banchina.
+ */
+export function NewTaskForm({
+  berths,
+  berthId,
+  boats = [],
+  boatHint,
+  doneHref,
+  targets,
+  defaults = { kind: "segnalazione", target: "tutti" },
+}: {
+  berths: { id: string; code: string }[];
+  berthId?: string | null;
+  // Barche da scegliere; `berthId` = il posto dove sono adesso, se in porto (si compilano a vicenda posto e barca).
+  boats?: { id: string; label: string; berthId: string | null }[];
+  boatHint?: string;
+  doneHref?: string;
+  targets: Option[];
+  defaults?: { kind: string; target: string };
+}) {
   const router = useRouter();
   const [sent, setSent] = useState(0);
+  const boatAt = (id: string) => boats.find((b) => b.berthId === id)?.id ?? "";
+  const [berth, setBerth] = useState(berthId ?? "");
+  const [boat, setBoat] = useState(berthId ? boatAt(berthId) : "");
   return (
     <Form
       action={createTask}
       resetOnSuccess
       onSuccess={() => {
         setSent((n) => n + 1);
+        setBerth(berthId ?? "");
+        setBoat(berthId ? boatAt(berthId) : "");
         if (doneHref) router.push(doneHref);
       }}
       className="space-y-3"
     >
       <Field name="title" label="Cosa succede" placeholder="Es. colonnina senza corrente" required />
+      <SelectField
+        name="target"
+        label="A chi"
+        defaultValue={defaults.target}
+        options={targets}
+        hint="Chi la riceve ha un avviso sul telefono, se ha attivato le notifiche. Le urgenti avvisano sempre."
+      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SelectField
           name="kind"
           label="Tipo"
-          defaultValue="segnalazione"
+          defaultValue={defaults.kind}
           options={[
             { value: "segnalazione", label: "Segnalazione" },
+            { value: "lavoro", label: "Lavoro da fare" },
             { value: "manutenzione", label: "Manutenzione" },
             { value: "assistenza", label: "Assistenza all'ormeggio" },
             { value: "servizio", label: "Servizio richiesto" },
@@ -47,10 +82,29 @@ export function NewTaskForm({ berths, berthId, doneHref }: { berths: { id: strin
           name="berthId"
           label="Posto barca"
           placeholder="Nessuno"
-          defaultValue={berthId ?? ""}
+          value={berth}
+          onChange={(e) => {
+            setBerth(e.target.value);
+            // Sul posto c'è una barca in porto: la si indica da sola.
+            const here = boatAt(e.target.value);
+            if (here) setBoat(here);
+          }}
           options={berths.map((b) => ({ value: b.id, label: b.code }))}
         />
       </div>
+      <SelectField
+        name="boatId"
+        label="Barca"
+        placeholder="Nessuna"
+        value={boat}
+        hint={boatHint}
+        onChange={(e) => {
+          setBoat(e.target.value);
+          const at = boats.find((b) => b.id === e.target.value)?.berthId;
+          if (at) setBerth(at);
+        }}
+        options={boats.map((b) => ({ value: b.id, label: b.label }))}
+      />
       <TextareaField name="description" label="Dettagli" rows={2} />
       <PhotoField resetKey={sent} />
       <FormMessage />

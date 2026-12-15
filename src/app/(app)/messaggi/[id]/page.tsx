@@ -7,7 +7,7 @@ import { EVERYONE, requireMarina } from "@/lib/context";
 import { formatDateTime } from "@/lib/dates";
 import { MESSAGE_KIND_LABEL, MESSAGE_KIND_TONE } from "@/lib/labels";
 import { uuidOrNull } from "@/lib/params";
-import { messageWithRecipients } from "@/server/messages";
+import { inPortOwnerIds, messageWithRecipients, seesOnlyInPort } from "@/server/messages";
 
 export const metadata: Metadata = { title: "Messaggio" };
 
@@ -21,7 +21,9 @@ export default page(async function MessagePage({
   const ctx = await requireMarina(EVERYONE);
   const id = uuidOrNull((await params).id);
   if (!id) notFound();
-  const data = await messageWithRecipients(ctx.marinaId, id);
+  // L'operatore di banchina vede tra i destinatari solo i clienti con la barca in porto.
+  const dockOnly = seesOnlyInPort(ctx.role);
+  const data = await messageWithRecipients(ctx.marinaId, id, dockOnly ? await inPortOwnerIds(ctx.marinaId) : undefined);
   if (!data) notFound();
   const { message: m, senderName, recipients } = data;
   const justSent = (await searchParams).inviato === "1";
@@ -49,7 +51,8 @@ export default page(async function MessagePage({
             </a>
           )}
         </Card>
-        <Card title={`Letto da ${read} su ${recipients.length}`} flush>
+        <Card title={dockOnly ? `In porto: letto da ${read} su ${recipients.length}` : `Letto da ${read} su ${recipients.length}`} flush>
+          {dockOnly && recipients.length === 0 && <p className="px-4 py-3 text-sm text-muted">Nessuno dei destinatari è in porto adesso.</p>}
           <ul className="divide-y divide-line-soft">
             {recipients.map((r) => (
               <li key={r.ownerId} className="flex items-start justify-between gap-3 px-4 py-2.5">

@@ -102,7 +102,10 @@ export const GUIDE: GuideSection[] = [
       {
         title: "Segnalazioni",
         items: [
-          "«Nuova segnalazione», in alto nella pagina (o «Segnala un problema» sotto un risultato della ricerca, già sul posto giusto): scegli posto barca, tipo (manutenzione, servizio richiesto…) e priorità, scrivi cosa succede e, se serve, «Aggiungi una foto» scattandola col telefono. Nell'elenco la foto si apre toccandola.",
+          "«Nuova segnalazione», in alto nella pagina (o «Segnala un problema» sotto un risultato della ricerca, già sul posto giusto): scegli posto barca e barca (si compilano a vicenda; l'operatore di banchina sceglie solo tra le barche in porto, l'ufficio tra tutte), tipo (manutenzione, servizio richiesto…) e priorità, scrivi cosa succede e, se serve, «Aggiungi una foto» scattandola col telefono. Nell'elenco la foto si apre toccandola.",
+          "«A chi»: «Tutti», un gruppo («Operatori di banchina», «Ufficio», «Direzione») o una persona. Direzione e ufficio partono da «Lavoro da fare» per gli operatori di banchina: così si assegnano i lavori.",
+          "Nell'elenco vedi di base le segnalazioni «Per me»: quelle per tutti, per il tuo ruolo, per te o scritte da te; «Tutte» mostra anche le altre. Accanto a ognuna, «Per: …» dice a chi è indirizzata.",
+          "Notifiche sul telefono: in fondo al riquadro «Segnalazioni aperte» tocca «Attiva le notifiche». Ti avvisiamo quando arriva una segnalazione indirizzata a te (o al tuo ruolo) e per tutte le urgenti; chi l'ha scritta riceve un avviso quando un altro la chiude. Su iPhone l'app va prima aggiunta alla schermata Home.",
           "Quando è risolta, «Chiudi segnalazione», con una nota facoltativa su com'è andata.",
         ],
       },
@@ -271,7 +274,7 @@ export const GUIDE: GuideSection[] = [
         title: "Scrivere",
         items: [
           "«Nuovo messaggio» → scegli a chi: tutti i clienti con contratto attivo, una darsena, un tipo di contratto (annuali, stagionali…), chi è in porto adesso, oppure un singolo cliente.",
-          "L'operatore di banchina scrive a una darsena, a chi è in porto o a un cliente; a tutti scrivono direzione e ufficio.",
+          "L'operatore di banchina vede e scrive solo ai clienti con la barca in porto adesso: chi è in porto in una darsena, chi è in porto o un cliente in porto; anche nei messaggi dell'ufficio vede solo loro tra i destinatari. Direzione e ufficio scrivono a tutti e vedono tutti.",
           "Tipo: «Informazione», «Lavori o disservizio» oppure «Urgente» (meteo, sicurezza). Gli urgenti restano in evidenza nell'app del cliente finché non li apre.",
           "Dalla scheda del cliente, riquadro «Accesso all'app» → «Scrivi un messaggio», il destinatario è già scelto.",
           "«Aggiungi una foto» (facoltativa): dal telefono la scatti o la scegli dalla galleria, dal computer scegli un'immagine. Il cliente la vede sotto il testo del messaggio.",

@@ -13,7 +13,7 @@ import { Pool } from "pg";
 import { db } from "@/db";
 import { berthCategories, berths, boats, contracts, messagePhotos, messageRecipients, ownerAccess, owners, piers, pushSubscriptions, users } from "@/db/schema";
 import { createMarinaWithDefaults } from "@/server/marina-setup";
-import { canSendTo, markRead, ownerMessages, resolveAudience, sendMessage, unreadCount } from "@/server/messages";
+import { canSendTo, markRead, messageWithRecipients, ownerMessages, resolveAudience, sendMessage, unreadCount } from "@/server/messages";
 import { generateVAPIDKeys } from "web-push";
 
 describe("permessi", () => {
@@ -171,5 +171,19 @@ describe.skipIf(!hasDb)("destinatari, lettura e notifiche", () => {
     const mine = await ownerMessages({ marinaId, ownerId: ownerA });
     expect(mine.find((m) => m.id === sent.messageId)?.hasPhoto).toBe(true);
     expect(mine.filter((m) => m.id !== sent.messageId).every((m) => !m.hasPhoto)).toBe(true);
+  });
+
+  it("l'operatore di banchina scrive e vede solo i clienti in porto", async () => {
+    const dock = { marinaId, role: "banchina" as const, user: { id: staffId } };
+    const msg = (audience: Parameters<typeof sendMessage>[1]["audience"]) => sendMessage(dock, { kind: "info", title: "Acqua", body: "Chiusa.", audience });
+    // Cliente B ha la barca fuori: non gli scrive; la darsena B non ha nessuno in porto.
+    await expect(msg({ type: "cliente", ownerId: ownerB })).rejects.toThrow(/in porto/);
+    await expect(msg({ type: "pontile", pierId: pierB })).rejects.toThrow(/Nessun cliente in porto/);
+    const sent = await msg({ type: "pontile", pierId: pierA });
+    expect(sent.recipients).toBe(1);
+    // Un messaggio dell'ufficio a tutti: l'operatore vede tra i destinatari solo chi è in porto.
+    const office = await sendMessage({ marinaId, role: "ufficio", user: { id: staffId } }, { kind: "info", title: "Orari", body: "Nuovi.", audience: { type: "tutti" } });
+    expect((await messageWithRecipients(marinaId, office.messageId))!.recipients).toHaveLength(2);
+    expect((await messageWithRecipients(marinaId, office.messageId, [ownerA]))!.recipients.map((r) => r.ownerId)).toEqual([ownerA]);
   });
 });

@@ -27,6 +27,16 @@ export function canSendTo(role: Role, audience: Audience["type"]): boolean {
   return audience === "pontile" || audience === "in_porto" || audience === "cliente";
 }
 
+/** Clienti con la barca in porto adesso (contratto attivo, presenza «in porto»): gli unici che vede l'operatore di banchina nei messaggi. */
+export async function inPortOwnerIds(marinaId: string): Promise<string[]> {
+  return (await resolveAudience(marinaId, { type: "in_porto" })).ownerIds;
+}
+
+/** L'operatore di banchina vede e scrive solo ai clienti in porto; direzione e ufficio a tutti. */
+export function seesOnlyInPort(role: Role): boolean {
+  return role === "banchina";
+}
+
 // user.id vuoto: invio automatico (allerta vento), senza una persona che scrive.
 type Sender = { marinaId: string; role: Role; user: { id: string | null } };
 
@@ -87,7 +97,19 @@ export async function sendMessage(
   input: { kind: MessageKind; title: string; body: string; audience: Audience; photo?: TaskPhoto | null },
 ): Promise<{ messageId: string; recipients: number; withApp: number }> {
   if (!canSendTo(sender.role, input.audience.type)) throw new DomainError("Il tuo ruolo non può scrivere a questo gruppo.", "audience");
-  const { ownerIds, label } = await resolveAudience(sender.marinaId, input.audience);
+  let { ownerIds, label } = await resolveAudience(sender.marinaId, input.audience);
+  // L'operatore di banchina: solo chi ha la barca in porto adesso.
+  if (seesOnlyInPort(sender.role) && input.audience.type !== "in_porto") {
+    const inPort = new Set(await inPortOwnerIds(sender.marinaId));
+    if (input.audience.type === "cliente" && !inPort.has(input.audience.ownerId)) {
+      throw new DomainError("Puoi scrivere solo ai clienti con la barca in porto: per gli altri chiedi all'ufficio.", "ownerId");
+    }
+    ownerIds = ownerIds.filter((id) => inPort.has(id));
+    if (input.audience.type === "pontile") {
+      label = `${label} · in porto`;
+      if (ownerIds.length === 0) throw new DomainError("Nessun cliente in porto in questa darsena: il messaggio non è stato inviato.", "pierId");
+    }
+  }
   if (ownerIds.length === 0) throw new DomainError("Nessun cliente in questo gruppo: il messaggio non è stato inviato.", "audience");
 
   const messageId = await db.transaction(async (tx) => {
@@ -147,7 +169,8 @@ export async function sentMessages(marinaId: string, limit = 100) {
     .limit(limit);
 }
 
-export async function messageWithRecipients(marinaId: string, messageId: string) {
+/** Il messaggio con i destinatari; con `onlyOwners` (operatore di banchina: i clienti in porto) solo quelli. */
+export async function messageWithRecipients(marinaId: string, messageId: string, onlyOwners?: string[]) {
   const [message] = await db
     .select({ message: messages, senderName: users.name })
     .from(messages)
@@ -168,7 +191,12 @@ export async function messageWithRecipients(marinaId: string, messageId: string)
     })
     .from(messageRecipients)
     .innerJoin(owners, eq(owners.id, messageRecipients.ownerId))
-    .where(eq(messageRecipients.messageId, messageId))
+    .where(
+      and(
+        eq(messageRecipients.messageId, messageId),
+        onlyOwners ? (onlyOwners.length > 0 ? inArray(messageRecipients.ownerId, onlyOwners) : sql`false`) : undefined,
+      ),
+    )
     .orderBy(sql`${messageRecipients.readAt} is not null`, asc(owners.displayName));
   return { ...message, recipients };
 }

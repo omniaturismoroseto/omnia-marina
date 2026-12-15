@@ -5,7 +5,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { owners, piers } from "@/db/schema";
 import { EVERYONE, requireMarina } from "@/lib/context";
-import { canSendTo } from "@/server/messages";
+import { canSendTo, inPortOwnerIds, seesOnlyInPort } from "@/server/messages";
 import { MessageForm } from "../message-form";
 
 export const metadata: Metadata = { title: "Nuovo messaggio" };
@@ -16,14 +16,18 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : u
 export default page(async function NewMessagePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireMarina(EVERYONE);
   const sp = await searchParams;
-  const [pierRows, ownerRows] = await Promise.all([
+  // L'operatore di banchina sceglie solo tra i clienti con la barca in porto.
+  const dockOnly = seesOnlyInPort(ctx.role);
+  const [pierRows, ownerRows, inPort] = await Promise.all([
     db.select({ id: piers.id, name: piers.name }).from(piers).where(eq(piers.marinaId, ctx.marinaId)).orderBy(asc(piers.sortOrder), asc(piers.code)),
     db
       .select({ id: owners.id, name: owners.displayName })
       .from(owners)
       .where(and(eq(owners.marinaId, ctx.marinaId), isNull(owners.anonymizedAt)))
       .orderBy(asc(owners.displayName)),
+    dockOnly ? inPortOwnerIds(ctx.marinaId) : null,
   ]);
+  const ownerList = inPort ? ownerRows.filter((o) => inPort.includes(o.id)) : ownerRows;
   const ownerId = one(sp.cliente);
   return (
     <>
@@ -32,7 +36,8 @@ export default page(async function NewMessagePage({ searchParams }: { searchPara
         <MessageForm
           audiences={ALL.filter((a) => canSendTo(ctx.role, a))}
           piers={pierRows.map((p) => ({ value: p.id, label: p.name }))}
-          owners={ownerRows.map((o) => ({ value: o.id, label: o.name }))}
+          owners={ownerList.map((o) => ({ value: o.id, label: o.name }))}
+          dockOnly={dockOnly}
           defaults={{
             audienceType: ownerId ? "cliente" : one(sp.a),
             ownerId,

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users } from "@/db/schema";
+import { berths, boats, charges, contracts, movements, owners, payments, pierSections, piers, tasks, users, type Role } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
 import { byBerthCode } from "@/server/berth-order";
 import { UNDO_MINUTES } from "@/lib/movement-undo";
@@ -160,6 +160,10 @@ export async function getOpenTasks(marinaId: string) {
       berthCode: berths.code,
       boatName: boats.name,
       createdByName: users.name,
+      createdBy: tasks.createdBy,
+      assigneeRole: tasks.assigneeRole,
+      assigneeId: tasks.assigneeId,
+      assigneeName: sql<string | null>`(select u.name from users u where u.id = ${tasks.assigneeId})`,
     })
     .from(tasks)
     .leftJoin(berths, eq(berths.id, tasks.berthId))
@@ -218,4 +222,41 @@ export async function getUndoableMovements(marinaId: string, now = new Date()) {
     seen.add(r.contractId);
     return true;
   });
+}
+
+/** Segnalazioni che riguardano la persona (come `isForMe`, in SQL): per tutti, per il suo ruolo, per lei o scritte da lei. */
+export function tasksForUser(userId: string, role: Role) {
+  return sql`((${tasks.assigneeRole} is null and ${tasks.assigneeId} is null) or ${tasks.assigneeRole} = ${role} or ${tasks.assigneeId} = ${userId} or ${tasks.createdBy} = ${userId})`;
+}
+
+/**
+ * Barche per il campo «Barca» delle segnalazioni, con il posto se sono in porto adesso. `inPortOnly` (operatore di banchina):
+ * solo le barche in porto; altrimenti tutte quelle del porto con il proprietario non anonimizzato.
+ */
+export async function taskBoatOptions(marinaId: string, inPortOnly: boolean) {
+  const inPort = await db
+    .select({ boatId: contracts.boatId, berthId: contracts.berthId, berthCode: berths.code })
+    .from(contracts)
+    .innerJoin(berths, eq(berths.id, contracts.berthId))
+    .where(and(eq(contracts.marinaId, marinaId), eq(contracts.status, "attivo"), eq(contracts.presence, "in_porto")));
+  const where = new Map(inPort.map((r) => [r.boatId, r]));
+  const rows = await db
+    .select({ id: boats.id, name: boats.name, ownerName: owners.displayName })
+    .from(boats)
+    .innerJoin(owners, eq(owners.id, boats.ownerId))
+    .where(and(eq(boats.marinaId, marinaId), sql`${owners.anonymizedAt} is null`))
+    .orderBy(asc(boats.name));
+  return rows
+    .filter((b) => !inPortOnly || where.has(b.id))
+    .map((b) => ({ ...b, berthId: where.get(b.id)?.berthId ?? null, berthCode: where.get(b.id)?.berthCode ?? null }));
+}
+
+/** La barca ha un contratto attivo ed è in porto adesso. */
+export async function boatInPort(marinaId: string, boatId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: contracts.id })
+    .from(contracts)
+    .where(and(eq(contracts.marinaId, marinaId), eq(contracts.boatId, boatId), eq(contracts.status, "attivo"), eq(contracts.presence, "in_porto")))
+    .limit(1);
+  return Boolean(row);
 }

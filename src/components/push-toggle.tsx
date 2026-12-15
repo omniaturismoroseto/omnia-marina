@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, BellOff, Check } from "@/components/icons";
-import { removePushSubscription, savePushSubscription } from "@/server/message-actions";
+import { removePushSubscription, removeStaffPushSubscription, savePushSubscription, saveStaffPushSubscription } from "@/server/message-actions";
 
 type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on" | "error";
 
@@ -27,10 +27,13 @@ function isStandalone() {
  * Attiva o spegne le notifiche dei messaggi del porto su questo dispositivo.
  * Con `continueHref` è il passo del primo accesso: pulsante grande che chiede subito il permesso al telefono,
  * poi il pulsante per entrare nell'app (o «Non ora» per saltare).
+ * Con `staff` sono le notifiche delle segnalazioni per il personale del porto (pagina Banchina).
  */
-export function PushToggle({ publicKey, continueHref }: { publicKey: string | null; continueHref?: string }) {
+export function PushToggle({ publicKey, continueHref, staff = false }: { publicKey: string | null; continueHref?: string; staff?: boolean }) {
   const [state, setState] = useState<State>("loading");
   const [busy, setBusy] = useState(false);
+  const save = staff ? saveStaffPushSubscription : savePushSubscription;
+  const remove = staff ? removeStaffPushSubscription : removePushSubscription;
 
   useEffect(() => {
     (async () => {
@@ -41,9 +44,11 @@ export function PushToggle({ publicKey, continueHref }: { publicKey: string | nu
       if (Notification.permission === "denied") return setState("denied");
       const reg = await navigator.serviceWorker.register("/sw.js");
       const sub = await reg.pushManager.getSubscription();
+      // Personale: il dispositivo è di chi ha fatto l'accesso adesso (un telefono di servizio passa di mano).
+      if (sub && staff) await saveStaffPushSubscription(sub.toJSON());
       setState(sub ? "on" : "off");
     })().catch(() => setState("error"));
-  }, [publicKey]);
+  }, [publicKey, staff]);
 
   async function enable() {
     setBusy(true);
@@ -53,7 +58,7 @@ export function PushToggle({ publicKey, continueHref }: { publicKey: string | nu
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ToBytes(publicKey!) }));
-      const ok = await savePushSubscription(sub.toJSON());
+      const ok = await save(sub.toJSON());
       setState(ok ? "on" : "error");
     } catch {
       setState("error");
@@ -68,7 +73,7 @@ export function PushToggle({ publicKey, continueHref }: { publicKey: string | nu
       const reg = await navigator.serviceWorker.getRegistration("/sw.js");
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {
-        await removePushSubscription(sub.endpoint);
+        await remove(sub.endpoint);
         await sub.unsubscribe();
       }
       setState("off");
@@ -83,8 +88,11 @@ export function PushToggle({ publicKey, continueHref }: { publicKey: string | nu
     <div className="card flex flex-wrap items-center gap-3 p-4">
       {state === "on" ? <Bell size={20} className="text-sea" aria-hidden="true" /> : <BellOff size={20} className="text-muted" aria-hidden="true" />}
       <p className="min-w-0 flex-1 text-sm text-ink">
-        {state === "on" && "Notifiche attive su questo dispositivo: ti avvisiamo quando arriva un messaggio dal porto."}
-        {state === "off" && "Vuoi un avviso sul telefono quando il porto ti scrive?"}
+        {state === "on" &&
+          (staff
+            ? "Notifiche attive su questo dispositivo: ti avvisiamo delle segnalazioni per te e di quelle urgenti."
+            : "Notifiche attive su questo dispositivo: ti avvisiamo quando arriva un messaggio dal porto.")}
+        {state === "off" && (staff ? "Vuoi un avviso sul telefono quando arriva una segnalazione per te o urgente?" : "Vuoi un avviso sul telefono quando il porto ti scrive?")}
         {state === "denied" && "Le notifiche sono bloccate per questo sito: riattivale dalle impostazioni del browser."}
         {state === "error" && "Non è stato possibile attivare le notifiche. Riprova più tardi."}
         {state === "ios-install" && (

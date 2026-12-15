@@ -21,6 +21,12 @@ const AUDIENCE_LABELS: Record<string, string> = {
   cliente: "Un cliente",
 };
 
+// Per l'operatore di banchina, che scrive solo a chi è in porto.
+const DOCK_LABELS: Record<string, string> = {
+  pontile: "Chi è in porto in una darsena",
+  cliente: "Un cliente in porto",
+};
+
 const TYPE_OPTIONS: Option[] = [
   { value: "annuale", label: "Annuali" },
   { value: "stagionale", label: "Stagionali" },
@@ -32,11 +38,14 @@ export function MessageForm({
   audiences,
   piers,
   owners,
+  dockOnly = false,
   defaults,
 }: {
   audiences: string[];
   piers: Option[];
   owners: Option[];
+  // Operatore di banchina: i gruppi comprendono solo chi ha la barca in porto.
+  dockOnly?: boolean;
   // windAlert: il messaggio nasce dall'allerta vento del cruscotto (all'invio si segna come inviata).
   defaults: { audienceType?: string; ownerId?: string; kind?: string; title?: string; body?: string; windAlert?: boolean };
 }) {
@@ -50,12 +59,22 @@ export function MessageForm({
           label="A chi"
           value={audience}
           onChange={(e) => setAudience(e.target.value)}
-          options={audiences.map((a) => ({ value: a, label: AUDIENCE_LABELS[a] }))}
+          options={audiences.map((a) => ({ value: a, label: (dockOnly && DOCK_LABELS[a]) || AUDIENCE_LABELS[a] }))}
+          hint={dockOnly ? "Solo i clienti con la barca in porto adesso." : undefined}
           required
         />
         {audience === "pontile" && <SelectField name="pierId" label="Darsena" options={piers} placeholder="Scegli…" required />}
         {audience === "tipo" && <SelectField name="contractType" label="Tipo di contratto" options={TYPE_OPTIONS} placeholder="Scegli…" required />}
-        {audience === "cliente" && <SelectField name="ownerId" label="Cliente" options={owners} defaultValue={defaults.ownerId} placeholder="Scegli…" required />}
+        {audience === "cliente" && (
+          <SelectField
+            name="ownerId"
+            label="Cliente"
+            options={owners}
+            defaultValue={defaults.ownerId}
+            placeholder={owners.length === 0 ? "Nessun cliente in porto" : "Scegli…"}
+            required
+          />
+        )}
       </div>
       <SelectField
         name="kind"
