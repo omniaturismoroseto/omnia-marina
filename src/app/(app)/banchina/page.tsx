@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import { Phone } from "@/components/icons";
 import { MovementButtons } from "@/components/movement-buttons";
 import { page } from "@/components/page";
-import { PortWeatherCard } from "@/components/port-weather";
+import { PortWeatherLine } from "@/components/port-weather";
+import { ActionButton } from "@/components/form";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { berths, marinas } from "@/db/schema";
@@ -13,7 +14,10 @@ import { OFFICE, requireMarina } from "@/lib/context";
 import { formatDate, formatDateLong, formatDateTime, formatTime, parseISO, todayRome } from "@/lib/dates";
 import { formatDimensions, formatMeters, formatMoney } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL, MOVEMENT_LABEL, TASK_KIND_LABEL, TASK_PRIORITY_LABEL } from "@/lib/labels";
-import { getDockRows, getOpenTasks, getRecentMovements, type DockRow } from "@/server/dock";
+import { getDockRows, getOpenTasks, getRecentMovements, getUndoableMovements, type DockRow } from "@/server/dock";
+import { undoMovementAction } from "@/server/dock-actions";
+import { UNDO_MINUTES } from "@/lib/movement-undo";
+import { DockSearch } from "./dock-search";
 import { NewTaskForm, TaskActions } from "./task-forms";
 import { byBerthCode } from "@/server/berth-order";
 
@@ -65,13 +69,33 @@ export default page(async function DockPage() {
   const office = OFFICE.includes(ctx.role);
   const startOfDay = new Date(parseISO(today).getTime() - 2 * 3_600_000);
 
-  const [rows, tasks, moves, berthList, [marina]] = await Promise.all([
+  const [rows, tasks, moves, berthList, [marina], undoable] = await Promise.all([
     getDockRows(ctx.marinaId, today),
     getOpenTasks(ctx.marinaId),
     getRecentMovements(ctx.marinaId, startOfDay),
-    db.select({ id: berths.id, code: berths.code }).from(berths).where(eq(berths.marinaId, ctx.marinaId)).orderBy(...byBerthCode),
+    db
+      .select({ id: berths.id, code: berths.code, status: berths.status })
+      .from(berths)
+      .where(eq(berths.marinaId, ctx.marinaId))
+      .orderBy(...byBerthCode),
     db.select({ vhf: marinas.vhfChannel }).from(marinas).where(eq(marinas.id, ctx.marinaId)),
+    getUndoableMovements(ctx.marinaId),
   ]);
+  // Per la ricerca: solo i dati che servono nel browser (niente importi).
+  const searchRows = rows.map((r) => ({
+    contractId: r.contractId,
+    presence: r.presence,
+    endDate: r.endDate,
+    boatId: r.boatId,
+    boatName: r.boatName,
+    lengthCm: r.lengthCm,
+    beamCm: r.beamCm,
+    ownerName: r.ownerName,
+    ownerPhone: r.ownerPhone,
+    berthId: r.berthId,
+    berthCode: r.berthCode,
+  }));
+  const searchBerths = berthList.map((b) => ({ id: b.id, code: b.code, inService: b.status === "attivo" }));
 
   const arrivals = rows.filter((r) => r.presence === "atteso");
   const departures = rows.filter((r) => r.presence !== "atteso" && r.endDate <= today);
@@ -98,7 +122,42 @@ export default page(async function DockPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4">
+        <DockSearch rows={searchRows} berths={searchBerths} today={today} />
+      </div>
+
+      {/* Appena registrati: «Annulla» per qualche minuto, se un tocco è finito sul pulsante sbagliato. */}
+      {undoable.length > 0 && (
+        <div className="mb-4 rounded-lg border border-sea/30 bg-sea-soft/60 p-3">
+          <p className="text-sm font-semibold text-ink">Appena registrati</p>
+          <p className="text-xs text-muted">Se hai sbagliato pulsante puoi annullare entro {UNDO_MINUTES} minuti.</p>
+          <ul className="mt-2 divide-y divide-sea/15">
+            {undoable.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-sm text-ink">
+                  <strong>{MOVEMENT_LABEL[m.kind]}</strong> · {m.boatName}
+                  {m.berthCode ? ` (${m.berthCode})` : ""}
+                  <span className="text-muted">
+                    {" "}
+                    · {m.recordedAt ? formatTime(m.recordedAt) : ""}
+                    {m.userName ? ` · ${m.userName}` : ""}
+                  </span>
+                </span>
+                <ActionButton
+                  action={undoMovementAction}
+                  fields={{ movementId: m.id }}
+                  size="sm"
+                  confirm={`Annullare «${MOVEMENT_LABEL[m.kind]}» di ${m.boatName}? La barca torna com'era prima.`}
+                >
+                  Annulla
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {summary.map(([label, value, href]) => (
           <a key={label} href={href} className="card block p-3 transition-colors hover:border-faint">
             <p className="text-[28px] leading-none font-semibold tabular-nums">{value}</p>
@@ -109,7 +168,7 @@ export default page(async function DockPage() {
 
       <div className="mb-6">
         <Suspense fallback={null}>
-          <PortWeatherCard marinaId={ctx.marinaId} role={ctx.role} />
+          <PortWeatherLine marinaId={ctx.marinaId} role={ctx.role} />
         </Suspense>
       </div>
 

@@ -9,6 +9,7 @@ import { splitVat } from "@/lib/format";
 import { CONTRACT_TYPE_LABEL } from "@/lib/labels";
 import { occupiedUntil, splitInstalments } from "@/lib/pricing";
 import { rebaseInstalments } from "@/lib/contract-rebase";
+import { PRESENCE_AFTER, UNDO_MINUTES, undoOpen } from "@/lib/movement-undo";
 import { DomainError } from "./errors";
 import { assertParkingFree, resolveParkingItems } from "./parking";
 import { paidByCharge } from "./dock";
@@ -649,5 +650,59 @@ export async function recordMovement(
     at: now,
     userId: actor.userId,
     note,
+    // Per «Annulla»: com'era il contratto prima.
+    prevPresence: c.presence,
+    prevEndDate: kind === "partenza" ? c.endDate : null,
+    prevOccupiedUntil: kind === "partenza" ? c.occupiedUntil : null,
+    recordedAt: new Date(),
   });
+}
+
+/**
+ * «Annulla» un movimento appena registrato (entro `UNDO_MINUTES`): solo l'ultimo movimento del contratto e solo se il contratto è
+ * ancora com'era subito dopo. Il contratto torna com'era prima (una partenza riapre il contratto, con la sua scadenza di prima, se il
+ * posto non è stato nel frattempo assegnato ad altri) e il movimento sparisce.
+ */
+export async function undoMovement(tx: Tx, actor: Actor, movementId: string, now = new Date()) {
+  const [m] = await tx
+    .select()
+    .from(movements)
+    .where(and(eq(movements.id, movementId), eq(movements.marinaId, actor.marinaId)))
+    .limit(1);
+  if (!m || !m.contractId) throw new DomainError("Movimento non trovato.");
+  if (!m.prevPresence || !undoOpen(m.recordedAt, now)) {
+    throw new DomainError(`Si può annullare un movimento solo nei primi ${UNDO_MINUTES} minuti: chiedi all'ufficio.`);
+  }
+  const [later] = await tx
+    .select({ id: movements.id })
+    .from(movements)
+    .where(and(eq(movements.contractId, m.contractId), ne(movements.id, m.id), gt(movements.recordedAt, m.recordedAt!)))
+    .limit(1);
+  if (later) throw new DomainError("Dopo questo movimento ne è stato registrato un altro: annulla prima quello.");
+  const c = await loadContract(tx, actor.marinaId, m.contractId);
+  const expectedStatus = m.kind === "partenza" ? "concluso" : "attivo";
+  if (c.status !== expectedStatus || c.presence !== PRESENCE_AFTER[m.kind]) {
+    throw new DomainError("Il contratto è cambiato dopo questo movimento: chiedi all'ufficio.");
+  }
+
+  if (m.kind === "arrivo") {
+    await tx.update(contracts).set({ presence: m.prevPresence, checkedInAt: null, updatedAt: now }).where(eq(contracts.id, c.id));
+  } else if (m.kind === "uscita" || m.kind === "rientro") {
+    await tx.update(contracts).set({ presence: m.prevPresence, updatedAt: now }).where(eq(contracts.id, c.id));
+  } else {
+    const endDate = m.prevEndDate ?? c.endDate;
+    const until = m.prevOccupiedUntil ?? c.occupiedUntil;
+    if (c.berthId && until !== c.occupiedUntil) {
+      const conflict = await findBerthConflict(tx, actor.marinaId, c.berthId, c.startDate, until, c.id);
+      if (conflict) {
+        throw new DomainError(`Il posto è già stato assegnato al contratto ${conflict.number}: la partenza non si può annullare.`);
+      }
+    }
+    await tx
+      .update(contracts)
+      .set({ status: "attivo", presence: m.prevPresence, checkedOutAt: null, endDate, occupiedUntil: until, updatedAt: now })
+      .where(eq(contracts.id, c.id));
+  }
+  await tx.delete(movements).where(eq(movements.id, m.id));
+  return { kind: m.kind, contractId: c.id };
 }

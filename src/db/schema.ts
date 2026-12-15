@@ -857,6 +857,12 @@ export const movements = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     note: text("note"),
+    // Com'era il contratto prima del movimento, per «Annulla» (presenza; per la partenza anche fine e occupazione del posto).
+    prevPresence: presenceEnum("prev_presence"),
+    prevEndDate: date("prev_end_date"),
+    prevOccupiedUntil: date("prev_occupied_until"),
+    // Quando è stato registrato (`at` può essere un giorno passato): «Annulla» vale per pochi minuti da qui.
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow(),
   },
   (t) => [index("movements_marina_at_idx").on(t.marinaId, t.at), index("movements_boat_idx").on(t.boatId, t.at)],
 );

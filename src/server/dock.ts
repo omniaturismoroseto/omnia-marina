@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { berths, boats, charges, contracts, movements, owners, payments, tasks, users } from "@/db/schema";
 import { visibleUser } from "@/lib/account-manager";
 import { byBerthCode } from "@/server/berth-order";
+import { UNDO_MINUTES } from "@/lib/movement-undo";
 
 // Incassato per addebito, da unire alle query sugli addebiti.
 export const paidByCharge = db
@@ -123,4 +124,34 @@ export async function getRecentMovements(marinaId: string, since: Date, limit = 
     .where(and(eq(movements.marinaId, marinaId), gte(movements.at, since)))
     .orderBy(desc(movements.at))
     .limit(limit);
+}
+
+/**
+ * Movimenti ancora annullabili (registrati negli ultimi `UNDO_MINUTES` minuti), uno per contratto: l'ultimo. In cima alla pagina
+ * Banchina con «Annulla».
+ */
+export async function getUndoableMovements(marinaId: string, now = new Date()) {
+  const since = new Date(now.getTime() - UNDO_MINUTES * 60_000);
+  const rows = await db
+    .select({
+      id: movements.id,
+      kind: movements.kind,
+      contractId: movements.contractId,
+      recordedAt: movements.recordedAt,
+      boatName: boats.name,
+      berthCode: berths.code,
+      userName: users.name,
+    })
+    .from(movements)
+    .innerJoin(boats, eq(boats.id, movements.boatId))
+    .leftJoin(berths, eq(berths.id, movements.berthId))
+    .leftJoin(users, and(eq(users.id, movements.userId), visibleUser()))
+    .where(and(eq(movements.marinaId, marinaId), gte(movements.recordedAt, since), isNotNull(movements.prevPresence)))
+    .orderBy(desc(movements.recordedAt));
+  const seen = new Set<string | null>();
+  return rows.filter((r) => {
+    if (seen.has(r.contractId)) return false;
+    seen.add(r.contractId);
+    return true;
+  });
 }

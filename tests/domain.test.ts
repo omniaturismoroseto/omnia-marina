@@ -1,7 +1,7 @@
 // Test delle regole del porto contro un database PostgreSQL reale (omnia_marina_test).
 // Se il database di test non è raggiungibile i test vengono saltati.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { db } from "@/db";
@@ -16,6 +16,7 @@ import {
   createContract,
   deleteDraftContract,
   recordMovement,
+  undoMovement,
   removeContractItem,
   revertToDraft,
   updateActiveContract,
@@ -301,6 +302,57 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     expect(after.occupiedUntil).toBe(addDays(today, 1));
     expect(await db.select().from(movements).where(eq(movements.contractId, c.id))).toHaveLength(4);
     await expect(create(a, { boatId: a.otherBoatId, startDate: addDays(today, 1), endDate: addDays(today, 2) })).resolves.toBeTruthy();
+  });
+
+  it("«Annulla» un movimento appena registrato: torna tutto com'era, solo l'ultimo e solo per pochi minuti", async () => {
+    const [pier] = await db.select({ id: piers.id }).from(piers).where(eq(piers.marinaId, a.marinaId)).limit(1);
+    const [cat] = await db.select({ id: berthCategories.id }).from(berthCategories).where(eq(berthCategories.marinaId, a.marinaId)).limit(1);
+    const [berth] = await db
+      .insert(berths)
+      .values({ marinaId: a.marinaId, pierId: pier.id, categoryId: cat.id, code: "U01", lengthCm: 1200, beamCm: 400 })
+      .returning({ id: berths.id });
+    const c = await create(a, {
+      boatId: a.otherBoatId,
+      berthId: berth.id,
+      type: "mensile",
+      startDate: addDays(today, -2),
+      endDate: addDays(today, 10),
+      instalments: { count: 1, firstDueDate: today, everyMonths: 1 },
+    });
+    const [before] = await db.select().from(contracts).where(eq(contracts.id, c.id));
+    const move = (kind: "arrivo" | "uscita" | "rientro" | "partenza") => db.transaction((tx) => recordMovement(tx, actor(a), c.id, kind));
+    const last = async () => (await db.select().from(movements).where(eq(movements.contractId, c.id)).orderBy(desc(movements.recordedAt)).limit(1))[0];
+    const undo = (id: string, at?: Date) => db.transaction((tx) => undoMovement(tx, actor(a), id, at));
+    const state = async () => (await db.select().from(contracts).where(eq(contracts.id, c.id)))[0];
+
+    // Arrivo annullato: di nuovo attesa.
+    await move("arrivo");
+    await undo((await last()).id);
+    expect(await state()).toMatchObject({ status: "attivo", presence: "atteso", checkedInAt: null });
+    expect(await db.select().from(movements).where(eq(movements.contractId, c.id))).toHaveLength(0);
+
+    // Solo l'ultimo movimento; un altro porto non lo vede; dopo i minuti concessi no.
+    await move("arrivo");
+    const arrival = await last();
+    await move("uscita");
+    await expect(undo(arrival.id)).rejects.toThrow(/un altro/);
+    const exit = await last();
+    await expect(db.transaction((tx) => undoMovement(tx, actor(b), exit.id))).rejects.toThrow(/non trovato/);
+    await expect(undo(exit.id, new Date(Date.now() + 16 * 60_000))).rejects.toThrow(/15 minuti/);
+    await undo(exit.id);
+    expect((await state()).presence).toBe("in_porto");
+
+    // Partenza anticipata annullata: contratto riaperto con la sua scadenza.
+    await move("partenza");
+    expect(await state()).toMatchObject({ status: "concluso", endDate: today });
+    await undo((await last()).id);
+    expect(await state()).toMatchObject({ status: "attivo", presence: "in_porto", checkedOutAt: null, endDate: before.endDate, occupiedUntil: before.occupiedUntil });
+
+    // Se nel frattempo il posto è stato riassegnato, la partenza resta.
+    await move("partenza");
+    const departure = await last();
+    await create(a, { boatId: a.boatId, berthId: berth.id, startDate: addDays(today, 2), endDate: addDays(today, 4) });
+    await expect(undo(departure.id)).rejects.toThrow(/già stato assegnato/);
   });
 
   it("l'arrivo di un contratto già cominciato si registra nel giorno scelto, tra l'inizio e oggi", async () => {

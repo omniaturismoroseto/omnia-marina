@@ -6,8 +6,9 @@ import { z } from "zod";
 import { db } from "@/db";
 import { berths, boats, tasks } from "@/db/schema";
 import { requireMarina } from "@/lib/context";
-import { f, fail, parseForm, type FormState } from "@/lib/forms";
-import { recordMovement } from "./contracts";
+import { f, fail, formId, parseForm, type FormState } from "@/lib/forms";
+import { recordMovement, undoMovement } from "./contracts";
+import { audit } from "@/lib/audit";
 import { toFormState } from "./errors";
 
 const movementSchema = z.object({
@@ -26,6 +27,23 @@ export async function registerMovement(_prev: FormState, formData: FormData): Pr
     await db.transaction((tx) =>
       recordMovement(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, parsed.data.contractId, parsed.data.kind, parsed.data.note, parsed.data.arrivedOn),
     );
+  } catch (err) {
+    return toFormState(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// «Annulla» un movimento appena registrato (entro pochi minuti). Lo possono fare tutti i ruoli.
+export async function undoMovementAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireMarina();
+  const movementId = formId(formData, "movementId");
+  if (!movementId) return fail("Movimento non trovato.");
+  try {
+    await db.transaction(async (tx) => {
+      const undone = await undoMovement(tx, { marinaId: ctx.marinaId, userId: ctx.user.id }, movementId);
+      await audit(ctx, "annullamento movimento", "contratto", undone.contractId, `Annullato: ${undone.kind}`, tx);
+    });
   } catch (err) {
     return toFormState(err);
   }

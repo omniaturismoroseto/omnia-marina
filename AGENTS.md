@@ -155,6 +155,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Tema scuro del telefono: l'app è solo chiara (`colorScheme: "light dark"` + gli stessi colori nel blocco `prefers-color-scheme: dark`).
   Samsung Internet scurisce lo stesso con un suo filtro che il sito non può spegnere: `SamsungDarkNotice` (`src/components/samsung-dark-notice.tsx`,
   solo su Samsung Internet in tema scuro, una volta) spiega di spegnere «Modalità scura» del browser o attivare «Usa il tema scuro dei siti web».
+- Operatore di banchina (ruolo `banchina`, nell'interfaccia «Operatore di banchina»): pagina `/banchina` per il telefono. In cima
+  «Cerca posto o barca» (`DockSearch`, ricerca pura in `src/lib/dock-search.ts`: codice esatto, codici che iniziano così, barca,
+  proprietario; posto senza barca = libero o non in servizio), poi «Appena registrati» con «Annulla» (`undoMovement` in
+  `src/server/contracts.ts`, `undoMovementAction`: entro `UNDO_MINUTES` = 15 da `movements.recorded_at`, solo l'ultimo movimento del
+  contratto e se il contratto è ancora com'era dopo; `recordMovement` salva `prev_presence` e, per la partenza, `prev_end_date` /
+  `prev_occupied_until`; la partenza annullata controlla che il posto non sia stato riassegnato; il movimento si cancella, il registro
+  lo annota), contatori e allerte in una riga (`PortWeatherLine`: senza avviso solo «nessuna allerta», niente richiami alle impostazioni).
+  `MovementButtons`: la partenza chiede sempre conferma; nei pulsanti grandi una riga sotto dice cosa succede.
 - Riquadro del posto sulla mappa (`src/app/(app)/mappa/berth-panel.tsx`): ufficio e direzione vedono la scheda con foto della barca,
   proprietario con pulsante per chiamare e barra del periodo; la banchina la fascia dello stato e righe grandi. Calcoli puri in
   `src/lib/berth-panel.ts`. Foto della barca in `boat_photos` (`boats.has_photo`/`photo_version`), servita e caricata da

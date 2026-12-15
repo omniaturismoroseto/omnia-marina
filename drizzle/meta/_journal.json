@@ -267,6 +267,13 @@
       "when": 1797086954515,
       "tag": "0037_contratto_su_misura",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797318216521,
+      "tag": "0038_annulla_movimento",
+      "breakpoints": true
     }
   ]
 }

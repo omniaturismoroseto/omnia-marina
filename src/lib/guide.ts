@@ -80,15 +80,23 @@ export const GUIDE: GuideSection[] = [
     title: "Banchina",
     icon: "dock",
     roles: ALL,
-    purpose: "La pagina per il telefono di chi lavora in banchina: arrivi, uscite, partenze e segnalazioni del giorno.",
+    purpose: "La pagina per il telefono dell'operatore di banchina: arrivi, uscite, partenze e segnalazioni del giorno.",
     steps: [
+      {
+        title: "Cerca un posto o una barca",
+        items: [
+          "In cima c'è «Cerca posto o barca»: scrivi il codice del posto (per esempio «C7») o il nome della barca o del proprietario. Compaiono subito la barca, il telefono e i pulsanti per arrivo, uscita e partenza; un posto senza barca dice se oggi è libero.",
+          "Sotto, le allerte stanno in una riga: «Nessuna allerta meteo o mare per il porto», oppure il riquadro rosso con l'avviso. «Apri le allerte» porta ai bollettini.",
+        ],
+      },
       {
         title: "Arrivi e partenze",
         items: [
           "Quando arriva una barca attesa, tocca «Registra arrivo».",
           "Se esce per una giornata in mare, tocca «Uscita in mare»; al ritorno «Registra rientro». Il posto resta suo.",
-          "L'ultimo giorno del contratto tocca «Registra partenza»: il contratto si chiude e il posto torna libero.",
+          "L'ultimo giorno del contratto tocca «Registra partenza»: chiede conferma, poi il contratto si chiude e il posto torna libero. Sotto ogni pulsante una riga dice cosa succede («poi torna al suo posto», «lascia il posto, contratto chiuso»).",
           "Se la barca va via per sempre prima della scadenza usa «Partenza anticipata» (chiede conferma).",
+          "Toccato il pulsante sbagliato? In cima alla pagina «Appena registrati» mostra i movimenti degli ultimi 15 minuti con «Annulla»: la barca torna com'era (una partenza riapre il contratto, se nel frattempo il posto non è stato dato ad altri). Si annulla solo l'ultimo movimento di ogni barca; dopo 15 minuti serve l'ufficio.",
         ],
       },
       {
