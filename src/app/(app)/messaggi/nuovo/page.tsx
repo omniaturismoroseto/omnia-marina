@@ -5,6 +5,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { db } from "@/db";
 import { owners, piers } from "@/db/schema";
 import { EVERYONE, requireMarina } from "@/lib/context";
+import { uuidOrNull } from "@/lib/params";
 import { canSendTo, inPortOwnerIds, seesOnlyInPort } from "@/server/messages";
 import { MessageForm } from "../message-form";
 
@@ -29,9 +30,12 @@ export default page(async function NewMessagePage({ searchParams }: { searchPara
   ]);
   const ownerList = inPort ? ownerRows.filter((o) => inPort.includes(o.id)) : ownerRows;
   const ownerId = one(sp.cliente);
+  // Dalla scheda del posto sulla mappa (?da=mappa&posto=) «Indietro» torna lì.
+  const mapBerth = one(sp.da) === "mappa" ? uuidOrNull(one(sp.posto)) : null;
+  const backTo = mapBerth ? { href: `/mappa?posto=${mapBerth}`, label: "Mappa" } : { href: "/messaggi", label: "Messaggi" };
   return (
     <>
-      <PageHeader help="messaggi" title="Nuovo messaggio" back={{ href: "/messaggi", label: "Messaggi" }} />
+      <PageHeader help="messaggi" title="Nuovo messaggio" back={backTo} />
       <Card className="max-w-2xl">
         <MessageForm
           audiences={ALL.filter((a) => canSendTo(ctx.role, a))}

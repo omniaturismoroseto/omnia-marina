@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { BoatPicture } from "@/components/boat-picture";
 import { BoatPhotoButton } from "@/components/boat-photo-button";
-import { Droplets, FileText, Phone, UserRound, X, Zap } from "@/components/icons";
+import { Droplets, FileText, Flag, Mail, Phone, UserRound, X, Zap } from "@/components/icons";
 import { MovementButtons } from "@/components/movement-buttons";
 import { Badge, ButtonLink } from "@/components/ui";
 import { db } from "@/db";
@@ -168,6 +168,28 @@ function Upcoming({ rows, office }: { rows: Awaited<ReturnType<typeof upcomingOf
   );
 }
 
+/**
+ * Pulsanti diretti: «Scrivi al proprietario» (messaggio nella sua app) e «Segnala» (nuova segnalazione sul posto), per tutti i ruoli.
+ * L'operatore di banchina scrive solo ai clienti con la barca in porto: per gli altri il pulsante del messaggio non c'è.
+ */
+function QuickActions({ berth, o, office }: { berth: BoardBerth; o: Occupant | null; office: boolean }) {
+  const canWrite = o && (office || o.presence === "in_porto");
+  return (
+    <div className="flex flex-wrap gap-2 border-t border-line-soft pt-4">
+      {canWrite && (
+        <ButtonLink href={`/messaggi/nuovo${qs({ cliente: o.ownerId, da: "mappa", posto: berth.id })}`} className="flex-1 whitespace-nowrap">
+          <Mail size={18} aria-hidden="true" />
+          Scrivi al proprietario
+        </ButtonLink>
+      )}
+      <ButtonLink href={`/banchina/segnalazione${qs({ posto: berth.id, da: "mappa" })}`} className="flex-1 whitespace-nowrap">
+        <Flag size={18} aria-hidden="true" />
+        Segnala
+      </ButtonLink>
+    </div>
+  );
+}
+
 function FreeBerth({ berth, date, office }: { berth: BoardBerth; date: string; office: boolean }) {
   if (berth.status !== "attivo") return null;
   return (
@@ -210,6 +232,7 @@ function OfficePanel({ berth, pierName, date, today, closeHref, upcoming }: Pane
         <BerthFacts berth={berth} />
         <OutOfService berth={berth} />
         <FreeBerth berth={berth} date={date} office />
+        <QuickActions berth={berth} o={null} office />
         {upcoming}
       </div>
     );
@@ -278,6 +301,7 @@ function OfficePanel({ berth, pierName, date, today, closeHref, upcoming }: Pane
         <BerthFacts berth={berth} />
         <OutOfService berth={berth} />
         <Movements o={o} date={date} today={today} />
+        <QuickActions berth={berth} o={o} office />
         <Incoming berth={berth} />
         {upcoming}
       </div>
@@ -360,6 +384,7 @@ function DockPanel({ berth, pierName, date, today, closeHref, upcoming }: PanelP
             </ul>
             <OutOfService berth={berth} />
             <Movements o={o} date={date} today={today} large />
+            <QuickActions berth={berth} o={o} office={false} />
             <Incoming berth={berth} />
           </>
         ) : (
@@ -367,6 +392,7 @@ function DockPanel({ berth, pierName, date, today, closeHref, upcoming }: PanelP
             <BerthFacts berth={berth} />
             <OutOfService berth={berth} />
             <FreeBerth berth={berth} date={date} office={false} />
+            <QuickActions berth={berth} o={null} office={false} />
           </>
         )}
         {upcoming}

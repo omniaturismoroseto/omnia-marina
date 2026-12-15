@@ -140,6 +140,7 @@ export const GUIDE: GuideSection[] = [
         items: [
           "Per l'operatore di banchina la mappa si apre subito sui posti; il giorno da vedere sta in alto, vista (schema o foto) e legenda sotto la mappa. Le pendenze economiche dei clienti non compaiono.",
           "Tocca un posto per vedere barca, proprietario, telefono, contratto e prossime assegnazioni: sul computer il riquadro si apre sopra la mappa, a destra (si chiude con la X); sul telefono sotto la mappa.",
+          "Nel riquadro del posto: «Scrivi al proprietario» apre un messaggio già indirizzato a lui (l'operatore di banchina lo vede solo se la barca è in porto); «Segnala» apre una nuova segnalazione già sul posto e sulla barca. Finito, si torna alla mappa.",
           "Per l'ufficio il riquadro si apre con la foto della barca (o la sagoma del suo tipo, se la foto manca), il proprietario con il pulsante verde per chiamarlo e il contratto con una barra che mostra quanto manca alla partenza. Per la banchina in alto c'è una fascia colorata con lo stato del posto, poi righe grandi da toccare col telefono e i pulsanti di arrivo e partenza.",
           "«Aggiungi foto», sull'immagine o sotto il nome della barca, carica la foto o la scatta col telefono: resta nella scheda della barca e si vede ogni volta che si apre il posto.",
           "Cambia la data in alto per vedere il porto in un altro giorno (per esempio a ferragosto).",
