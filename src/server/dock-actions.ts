@@ -15,6 +15,7 @@ import { checkBerth, createTaskRecord, finishRound, startRound } from "./dock-ro
 import { photoFromForm } from "./task-photos";
 import { notifyNewTask, notifyTaskClosed } from "./task-notify";
 import { parseTarget } from "@/lib/task-assignee";
+import { boatInPort } from "./dock";
 
 const movementSchema = z.object({
   contractId: f.id(),
@@ -71,6 +72,10 @@ export async function createTask(_prev: FormState, formData: FormData): Promise<
   if (!parsed.ok) return parsed.state;
   const target = parseTarget(String(formData.get("target") ?? ""));
   if (!target) return fail("Scegli a chi va.", { target: "Scegli a chi va" });
+  // L'operatore di banchina indica solo barche in porto.
+  if (ctx.role === "banchina" && parsed.data.boatId && !(await boatInPort(ctx.marinaId, parsed.data.boatId))) {
+    return fail("Puoi indicare solo una barca in porto.", { boatId: "Scegli una barca in porto" });
+  }
   const photo = await photoFromForm(formData);
   if (!photo.ok) return fail(photo.message, { photo: photo.message });
   let taskId: string;

@@ -26,7 +26,7 @@ import {
 import { DomainError, toFormState } from "@/server/errors";
 import { setOwnerFormer } from "@/server/owners";
 import { checkBerth, createTaskRecord, finishRound, openRound, startRound } from "@/server/dock-rounds";
-import { dockCanSeeBoat, tasksForUser } from "@/server/dock";
+import { boatInPort, dockCanSeeBoat, taskBoatOptions, tasksForUser } from "@/server/dock";
 import { photoFromForm } from "@/server/task-photos";
 import { importOwners, undoOwnerImport } from "@/server/owner-import";
 import { ownerKey, type ImportBoat, type ImportOwner, type ImportRow } from "@/lib/owner-import";
@@ -757,6 +757,17 @@ describe.skipIf(!available)("regole del porto (database)", () => {
     expect(await dockCanSeeBoat(c.marinaId, c.otherBoatId, today)).toBe(false);
     // Da un altro porto: no.
     expect(await dockCanSeeBoat(a.marinaId, c.boatId, today)).toBe(false);
+
+    // Campo «Barca» delle segnalazioni: l'operatore solo le barche in porto, l'ufficio tutte (con il posto se in porto).
+    expect(await boatInPort(c.marinaId, c.boatId)).toBe(false);
+    expect(await taskBoatOptions(c.marinaId, true)).toEqual([]);
+    await db.update(contracts).set({ presence: "in_porto" }).where(and(eq(contracts.boatId, c.boatId), eq(contracts.status, "attivo")));
+    expect(await boatInPort(c.marinaId, c.boatId)).toBe(true);
+    expect(await taskBoatOptions(c.marinaId, true)).toEqual([{ id: c.boatId, name: "Alfa", ownerName: "Prova Ada", berthId: c.berthId, berthCode: "A01" }]);
+    expect((await taskBoatOptions(c.marinaId, false)).map((b) => [b.name, b.berthCode])).toEqual([
+      ["Alfa", "A01"],
+      ["Beta", null],
+    ]);
   });
 
   it("ex cliente: solo senza contratti attivi, e un nuovo contratto attivo toglie la categoria", async () => {

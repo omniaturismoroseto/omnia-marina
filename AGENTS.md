@@ -170,7 +170,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   `photoFromForm`/`saveTaskPhoto` in `src/server/task-photos.ts`, tabella `task_photos`, `tasks.has_photo`, servita da
   `/segnalazioni/[id]/foto`); `createTaskRecord` in `src/server/dock-rounds.ts`. Destinatario «A chi» (`tasks.assignee_role` / `assignee_id`, vuoti = tutti;
   `src/lib/task-assignee.ts`: `parseTarget`, `isForMe`, `notifiesOnCreate`), tipo «Lavoro da fare» (`lavoro`, predefinito per direzione e
-  ufficio verso gli operatori); elenco «Per me» / «Tutte» in Banchina, cruscotto con `tasksForUser`. Notifiche al personale (`src/server/task-notify.ts`,
+  ufficio verso gli operatori); campo «Barca» (`taskBoatOptions`: l'operatore solo barche in porto, controllato con `boatInPort` in `createTask`; posto e barca si compilano a vicenda); elenco «Per me» / «Tutte» in Banchina, cruscotto con `tasksForUser`. Notifiche al personale (`src/server/task-notify.ts`,
   `pushToStaff`, iscrizione da `PushToggle staff` in Banchina): nuove urgenti o indirizzate, e a chi l'ha scritta quando un altro la chiude. «In porto» aperto con filtro a due livelli: darsena
   (`?darsena=`, `DockRow.darsenaId/darsenaName`) e poi sua banchina o pontile (`?struttura=`, `DockRow.sectionId/sectionName`). App installata: `background_color` bianco nel manifest (schermata di apertura). Giro di controllo (`/banchina/giro`, `dock_rounds` +
   `dock_round_checks`, un solo giro aperto per porto, indice unico parziale; `berth_count` = posti in servizio all'inizio, per lo storico;
