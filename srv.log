@@ -1,0 +1,18 @@
+
+> omnia-marina@0.1.0 start /home/user/omnia-marina
+> node --env-file-if-exists=.env scripts/start.mjs
+
+.env not found. Continuing without it.
+▲ Next.js 16.4.6
+- Local:         http://localhost:3100
+- Network:       http://0.0.0.0:3100
+✓ Ready in 0ms
+✓ Running next.config took 2ms
+Bollettino della Protezione Civile non disponibile Error: https://api.github.com/repos/pcm-dpc/DPC-Bollettini-Criticita-Idrogeologica-Idraulica/commits?per_page=5: 401
+    at h (.next/server/chunks/ssr/src_175ssirx_42m-._.js:1:5023)
+    at async i (.next/server/chunks/ssr/src_175ssirx_42m-._.js:1:5097)
+    at async j (.next/server/chunks/ssr/src_175ssirx_42m-._.js:1:5721)
+    at async k (.next/server/chunks/ssr/src_175ssirx_42m-._.js:1:6028)
+    at async l (.next/server/chunks/ssr/src_12-xdb8awtg6m._.js:1:15732)
+    at async y (.next/server/chunks/ssr/src_12-xdb8awtg6m._.js:1:14841)
+ ELIFECYCLE  Command failed with exit code 143.

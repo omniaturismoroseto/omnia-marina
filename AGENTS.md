@@ -255,7 +255,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Messaggi ai diportisti (`/messaggi`, `src/server/messages.ts`): destinatari fissati all'invio in `message_recipients`;
   foto facoltativa (`PhotoField`, `photoFromForm`) in `message_photos` (`messages.has_photo`), servita da `/messaggi/[id]/foto` al personale
   del porto e ai soli clienti destinatari
-  (un cliente = letto se una sua persona lo apre); la banchina non scrive a «tutti» né per tipo di contratto (`canSendTo`).
+  (un cliente = letto se una sua persona lo apre); la banchina non scrive a «tutti» né per tipo di contratto (`canSendTo`)
+  e vede e scrive solo ai clienti in porto (`seesOnlyInPort`, `inPortOwnerIds`: scelta del cliente, darsena ridotta a chi è in porto in `sendMessage`,
+  destinatari filtrati in `messageWithRecipients`).
   Notifiche web push in `src/server/push.ts` (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, service worker `public/sw.js`):
   senza chiavi sono spente. Il diportista segna letto aprendo il messaggio (`MarkRead`, mai durante il precaricamento).
 - Allerte (`/meteo`, voce di menu «Allerte», tutti i ruoli; riquadro `PortWeatherCard` in cruscotto e banchina; niente per i

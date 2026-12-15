@@ -274,7 +274,7 @@ export const GUIDE: GuideSection[] = [
         title: "Scrivere",
         items: [
           "«Nuovo messaggio» → scegli a chi: tutti i clienti con contratto attivo, una darsena, un tipo di contratto (annuali, stagionali…), chi è in porto adesso, oppure un singolo cliente.",
-          "L'operatore di banchina scrive a una darsena, a chi è in porto o a un cliente; a tutti scrivono direzione e ufficio.",
+          "L'operatore di banchina vede e scrive solo ai clienti con la barca in porto adesso: chi è in porto in una darsena, chi è in porto o un cliente in porto; anche nei messaggi dell'ufficio vede solo loro tra i destinatari. Direzione e ufficio scrivono a tutti e vedono tutti.",
           "Tipo: «Informazione», «Lavori o disservizio» oppure «Urgente» (meteo, sicurezza). Gli urgenti restano in evidenza nell'app del cliente finché non li apre.",
           "Dalla scheda del cliente, riquadro «Accesso all'app» → «Scrivi un messaggio», il destinatario è già scelto.",
           "«Aggiungi una foto» (facoltativa): dal telefono la scatti o la scegli dalla galleria, dal computer scegli un'immagine. Il cliente la vede sotto il testo del messaggio.",
