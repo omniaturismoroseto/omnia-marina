@@ -9,7 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "it",
     start_url: "/",
     display: "standalone",
-    background_color: "#f5f3ec",
+    // Sfondo della schermata di apertura dell'app installata: bianco, come il riquadro dell'icona.
+    background_color: "#ffffff",
     theme_color: "#101e35",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

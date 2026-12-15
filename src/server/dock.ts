@@ -34,6 +34,11 @@ export interface DockRow {
   berthId: string | null;
   unitId: string | null;
   unitName: string | null;
+  // Darsena del posto e, se c'è, la sua banchina o il suo pontile: per il filtro a due livelli di «In porto».
+  darsenaId: string | null;
+  darsenaName: string | null;
+  sectionId: string | null;
+  sectionName: string | null;
   dueCents: number;
 }
 
@@ -73,6 +78,10 @@ export async function getDockRows(marinaId: string, today: string): Promise<Dock
       // Banchina o pontile del posto (o, senza strutture, la darsena): per il filtro dell'elenco «In porto».
       unitId: sql<string | null>`coalesce(${pierSections.id}, ${piers.id})`,
       unitName: sql<string | null>`coalesce(${pierSections.label}, ${piers.name})`,
+      darsenaId: piers.id,
+      darsenaName: piers.name,
+      sectionId: pierSections.id,
+      sectionName: pierSections.label,
       dueCents: sql<number>`coalesce(${due.due}, 0)::int`,
     })
     .from(contracts)
