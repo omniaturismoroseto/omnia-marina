@@ -89,7 +89,8 @@ export function Card({
   );
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent";
+// danger = bordo rosso (azioni da confermare); alert = rosso pieno (da vedere subito, es. «Segnala»).
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent" | "alert";
 
 export function ButtonLink({
   variant = "secondary",

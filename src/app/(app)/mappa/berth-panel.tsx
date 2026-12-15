@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { BoatPicture } from "@/components/boat-picture";
 import { BoatPhotoButton } from "@/components/boat-photo-button";
-import { Droplets, FileText, Flag, Mail, Phone, UserRound, X, Zap } from "@/components/icons";
+import { Droplets, FileText, Mail, Phone, TriangleAlert, UserRound, X, Zap } from "@/components/icons";
 import { MovementButtons } from "@/components/movement-buttons";
 import { Badge, ButtonLink } from "@/components/ui";
 import { db } from "@/db";
@@ -182,8 +182,9 @@ function QuickActions({ berth, o, office }: { berth: BoardBerth; o: Occupant | n
           Scrivi al proprietario
         </ButtonLink>
       )}
-      <ButtonLink href={`/banchina/segnalazione${qs({ posto: berth.id, da: "mappa" })}`} className="flex-1 whitespace-nowrap">
-        <Flag size={18} aria-hidden="true" />
+      {/* In rosso pieno: si vede subito. */}
+      <ButtonLink href={`/banchina/segnalazione${qs({ posto: berth.id, da: "mappa" })}`} variant="alert" className="flex-1 whitespace-nowrap">
+        <TriangleAlert size={18} aria-hidden="true" />
         Segnala
       </ButtonLink>
     </div>

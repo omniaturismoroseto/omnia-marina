@@ -107,6 +107,9 @@
   .btn-danger {
     @apply border-bad/30 bg-card text-bad hover:bg-bad-soft;
   }
+  .btn-alert {
+    @apply bg-bad text-white hover:bg-bad/90;
+  }
   .btn-accent {
     @apply bg-buoy text-white hover:bg-buoy-dark;
   }
